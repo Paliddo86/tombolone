@@ -1,10 +1,14 @@
 # Tombolone
 
-Tabellone tombola offline (1–90) per macOS e Windows: finestra di controllo + finestra di proiezione.
-Stack: **Tauri v2 + React + TypeScript + Vite + Tailwind CSS 4**.
+Tabellone di tombola **offline** (numeri 1–90) per macOS e Windows: una finestra di **controllo** per
+estrarre i numeri e una finestra di **proiezione** a schermo pieno per il secondo monitor o il
+proiettore.
 
-Stato: **Fase 0 completata** (scaffold e toolchain). UI e logica arrivano nelle fasi successive —
-vedi [`PLAN.md`](./PLAN.md).
+Stack: **Tauri v2 (Rust) + React 19 + TypeScript + Vite + Tailwind CSS 4**.
+Piano completo e decisioni di progetto: [`PLAN.md`](./PLAN.md).
+
+Stato: fasi 0–7 completate (scaffold, due finestre, stato e IPC, UI controllo, proiezione, logo/tema,
+icona, packaging/CI). QA finale in Fase 8.
 
 ## Prerequisiti
 
@@ -15,23 +19,105 @@ macOS:
   poi `source "$HOME/.cargo/env"`
 - Node 22 + npm 10
 
-Windows (build nativa):
+Windows (build nativa o CI):
 
 - Rust MSVC (`rustup` con target `x86_64-pc-windows-msvc`)
 - Build Tools for Visual Studio con workload "Desktop development with C++" (linker MSVC)
 - WebView2 Runtime (preinstallato su Windows 10 aggiornato / 11)
 - Node 22 + npm
 
-## Comandi
+## Sviluppo
 
 ```bash
-npm install               # dipendenze frontend
-npm run dev               # solo Vite su http://localhost:1420
-npm run build             # tsc + vite build -> dist/
-npm run tauri dev         # app desktop con hot reload
-npm run tauri build       # bundle (.app/.dmg su macOS, .msi/.exe su Windows)
-cd src-tauri && cargo check
+npm install            # dipendenze frontend (include sharp per l'icona)
+npm run tauri dev      # app desktop con hot reload (Vite su http://localhost:1420)
+npm run dev            # solo frontend nel browser (senza IPC Tauri)
+npm run build          # tsc + vite build -> dist/
 ```
+
+## Build locale (macOS)
+
+Questa macchina di sviluppo è **Intel**: il target corretto è `x86_64-apple-darwin`.
+
+```bash
+npm run tauri build -- --target x86_64-apple-darwin --bundles dmg
+```
+
+- Solo `.app` (più rapido, senza creare il dmg): `npm run tauri build -- --bundles app`
+- Su Apple Silicon usare `aarch64-apple-darwin` (o `universal-apple-darwin`, che richiede entrambi
+  i target installati con `rustup target add`).
+
+Artefatti (percorsi relativi al repo):
+
+| Artefatto | Percorso |
+|---|---|
+| App macOS | `src-tauri/target/<target>/release/bundle/macos/Tombolone.app` |
+| DMG macOS | `src-tauri/target/<target>/release/bundle/dmg/*.dmg` |
+| Installer Windows (NSIS) | `src-tauri/target/<target>/release/bundle/nsis/*.exe` |
+| Installer Windows (MSI) | `src-tauri/target/<target>/release/bundle/msi/*.msi` |
+
+Senza `--target` gli artefatti finiscono in `src-tauri/target/release/bundle/`.
+
+Nota: la creazione del **DMG** usa AppleScript per impaginare la finestra del Finder. In una sessione
+senza Finder interattivo (agente/CI locale, permessi automazione negati) può fallire con
+`execution error: Finder ha trovato un errore: Tempo di attesa AppleEvent scaduto. (-1712)`:
+in quel caso usare `--bundles app` in locale e lasciare il DMG alla CI.
+
+## Build Windows
+
+Non si fa cross-compile da macOS: la build Windows gira in CI
+([`.github/workflows/build.yml`](./.github/workflows/build.yml), runner `windows-latest`) e produce
+`nsis` + `msi`. Trigger: push di un tag `v*` (crea una release draft) oppure avvio manuale
+(`workflow_dispatch`, solo artifact).
+
+Firma e notarizzazione sono **opzionali**: senza secret la build è non firmata (Gatekeeper: click
+destro → Apri; SmartScreen: "Ulteriori informazioni"). I secret per firmare sono documentati nel
+workflow.
+
+## Personalizzazione
+
+- **Titolo della proiezione**: Impostazioni → tab *Impostazioni* → campo titolo → *Salva titolo*
+  (max 80 caratteri, persistito in `settings.json`).
+- **Logo**: Impostazioni → *Scegli logo…* (PNG/JPG/WEBP, max 8 MB). Il file viene normalizzato a
+  1024 px sul lato lungo e salvato come `logo.png` nella directory di configurazione dell'app;
+  *Usa logo applicazione* ripristina l'icona.
+- **Tema**: Classica / Scura / Alto contrasto, applicato a controllo e proiezione.
+- **Informazioni e crediti**: tab *Informazioni* (dati autore in sola lettura).
+
+File di configurazione:
+
+- macOS: `~/Library/Application Support/it.tombolone.app/settings.json`
+- Windows: `%APPDATA%\it.tombolone.app\settings.json`
+
+## Icona
+
+Pipeline riproducibile (sorgente SVG → PNG 1024 → set Tauri):
+
+```bash
+npm run make-icon                        # assets/icon/app-icon.svg -> assets/icon/app-icon.png
+npm run tauri icon assets/icon/app-icon.png   # rigenera src-tauri/icons/*
+```
+
+L'icona è usata anche come logo di fallback nella proiezione (`src/assets/app-icon.png`).
+
+## Test e controlli
+
+```bash
+cd src-tauri && cargo test          # invarianti di gioco, impostazioni, logo, comandi
+cd src-tauri && cargo clippy --all-targets -- -D warnings
+npm run build                       # type-check + build frontend
+```
+
+## Limiti noti (v1)
+
+- La **partita non viene salvata**: chiudendo l'app lo stato dei numeri estratti riparte da zero
+  (titolo, logo e tema invece persistono).
+- Su macOS la proiezione è una finestra borderless a copertura del monitor: la **menu bar resta
+  visibile** (evita di creare un nuovo Space, che su proiettore causa schermo nero).
+- Con un solo monitor la proiezione si apre in finestra 1280×720 e mostra un banner informativo.
+- Build non firmate: Gatekeeper/SmartScreen mostrano l'avviso standard al primo avvio.
+- Nessun test end-to-end del browser: la copertura automatica è su Rust; la UI si verifica a mano.
+- Licenza non ancora definita (mostrata come "Da definire" nei crediti).
 
 ## Licenza
 
