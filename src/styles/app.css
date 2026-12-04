@@ -328,7 +328,8 @@ button.cell:focus-visible {
 }
 
 .btn-ghost {
-  min-height: 44px;
+  /* Hit target minimo 48 px anche per le azioni secondarie. */
+  min-height: 48px;
   padding: 0 16px;
   border-color: var(--panel-border);
   background: var(--panel-bg);
@@ -358,8 +359,8 @@ button.cell:focus-visible {
 
 .icon-button {
   display: grid;
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   place-items: center;
   border: 1px solid var(--panel-border);
   border-radius: 10px;
@@ -463,7 +464,7 @@ button.cell:focus-visible {
 }
 
 .tab {
-  min-height: 44px;
+  min-height: 48px;
   padding: 0 14px;
   border: 1px solid var(--panel-border);
   border-radius: 999px;

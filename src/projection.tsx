@@ -4,7 +4,12 @@ import ReactDOM from "react-dom/client";
 import { ProjectionScreen } from "./renderer/projection/ProjectionScreen";
 import "./styles/app.css";
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+const container = document.getElementById("root");
+if (!container) {
+  throw new Error('elemento #root mancante: controlla index.html/projection.html');
+}
+
+ReactDOM.createRoot(container).render(
   <React.StrictMode>
     <ProjectionScreen />
   </React.StrictMode>,

@@ -1,7 +1,9 @@
 interface ActionBarProps {
   onOpenProjection: () => void;
+  onCloseProjection: () => void;
   onUndo: () => void;
   onReset: () => void;
+  projectionOpen: boolean;
   canUndo: boolean;
   canReset: boolean;
   busy: boolean;
@@ -13,8 +15,10 @@ interface ActionBarProps {
  */
 export function ActionBar({
   onOpenProjection,
+  onCloseProjection,
   onUndo,
   onReset,
+  projectionOpen,
   canUndo,
   canReset,
   busy,
@@ -30,6 +34,11 @@ export function ActionBar({
         <ScreenIcon />
         Apri proiezione
       </button>
+      {projectionOpen && (
+        <button type="button" className="btn btn-ghost w-full" onClick={onCloseProjection}>
+          Chiudi proiezione
+        </button>
+      )}
       <button
         type="button"
         className="btn btn-secondary w-full"

@@ -1,6 +1,8 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useRef, useState } from "react";
 
+import { useFocusTrap } from "../shared/useFocusTrap";
+
 import {
   creditValue,
   emailHref,
@@ -12,7 +14,7 @@ import {
 } from "../../shared/settings";
 
 const STACK_LABEL = "Tauri v2 + React";
-const LICENSE_LABEL = "Da definire";
+const LICENSE_LABEL = "Tutti i diritti riservati";
 
 type DrawerTab = "settings" | "info";
 
@@ -52,6 +54,7 @@ export function SettingsDrawer({
   const [tab, setTab] = useState<DrawerTab>("settings");
   const [title, setTitle] = useState(settings.title);
   const titleInputRef = useRef<HTMLInputElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -59,25 +62,15 @@ export function SettingsDrawer({
     titleInputRef.current?.focus();
   }, [open, settings.title]);
 
-  useEffect(() => {
-    if (!open) return;
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    }
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+  useFocusTrap({ open, containerRef: drawerRef, initialFocusRef: titleInputRef, onEscape: onClose });
 
   if (!open) return null;
 
   const trimmedTitle = title.trim();
   const titleChanged = trimmedTitle !== settings.title;
-  const titleTooLong = trimmedTitle.length > MAX_TITLE_LENGTH;
+  // Code point, non unità UTF-16: stesso conteggio del backend (`chars().count()`).
+  const titleLength = [...trimmedTitle].length;
+  const titleTooLong = titleLength > MAX_TITLE_LENGTH;
 
   function submitTitle() {
     if (saving || titleTooLong) return;
@@ -100,6 +93,7 @@ export function SettingsDrawer({
   return (
     <div className="drawer-backdrop" role="presentation" onClick={onClose}>
       <aside
+        ref={drawerRef}
         className="drawer"
         role="dialog"
         aria-modal="true"
@@ -170,7 +164,7 @@ export function SettingsDrawer({
                   />
                   <div className="mt-2 flex items-center gap-3">
                     <span className="text-xs text-[var(--text-muted)]">
-                      {trimmedTitle.length} / {MAX_TITLE_LENGTH}
+                      {titleLength} / {MAX_TITLE_LENGTH}
                     </span>
                     <button
                       type="submit"
@@ -211,7 +205,9 @@ export function SettingsDrawer({
                       type="button"
                       className="btn btn-ghost"
                       onClick={onClearLogo}
-                      disabled={savingLogo || !settings.logo_path}
+                      // Dipende dal dato reale servito dal backend, non dal path nelle impostazioni:
+                      // un logo orfano/sparito non deve abilitare un pulsante che non ha effetto.
+                      disabled={savingLogo || !logoPreviewUrl}
                     >
                       Usa logo applicazione
                     </button>

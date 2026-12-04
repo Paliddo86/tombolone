@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { version as appVersion } from "../../../package.json";
 import {
   clearLogo,
+  closeProjection,
   commandErrorMessage,
   draw,
   openProjection,
@@ -79,6 +80,14 @@ export function ControlScreen() {
   const handleOpenProjection = useCallback(async () => {
     try {
       setProjection(await openProjection());
+    } catch (error) {
+      pushToast(commandErrorMessage(error), "error");
+    }
+  }, [pushToast]);
+
+  const handleCloseProjection = useCallback(async () => {
+    try {
+      setProjection(await closeProjection());
     } catch (error) {
       pushToast(commandErrorMessage(error), "error");
     }
@@ -162,9 +171,12 @@ export function ControlScreen() {
 
   const lastDrawn = mostRecent(state.last6);
   const hasDrawnNumbers = state.drawn.length > 0;
+  // Con un overlay aperto il contenuto sottostante è inerte: niente Tab che esce dal modale.
+  const overlayOpen = resetOpen || settingsOpen;
 
   return (
-    <div className="flex h-full flex-col bg-[var(--app-bg)] text-[var(--text)]">
+    <div className="h-full bg-[var(--app-bg)] text-[var(--text)]">
+      <div className="flex h-full flex-col" inert={overlayOpen}>
       <header className="flex shrink-0 items-center gap-4 border-b border-[var(--panel-border)] px-6 py-3">
         <h1 className="mr-auto text-2xl leading-tight font-extrabold tracking-tight">
           Tombolone
@@ -194,6 +206,8 @@ export function ControlScreen() {
         <aside className="flex min-h-0 flex-col gap-4">
           <ActionBar
             onOpenProjection={() => void handleOpenProjection()}
+            onCloseProjection={() => void handleCloseProjection()}
+            projectionOpen={projection?.open ?? false}
             onUndo={() => void mutate(undo, "Ultimo numero annullato")}
             onReset={() => setResetOpen(true)}
             canUndo={hasDrawnNumbers}
@@ -209,6 +223,7 @@ export function ControlScreen() {
         <span>{projectionLabel(projection)}</span>
         <span className="ml-auto">Digita un numero e premi Invio per estrarre</span>
       </footer>
+      </div>
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
