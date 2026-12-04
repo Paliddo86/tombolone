@@ -49,16 +49,26 @@ export function creditValue(value: string | null): string {
   return trimmed.length > 0 ? trimmed : "—";
 }
 
-/** Solo link espliciti e sicuri: `mailto:` per l'email, `http(s):` per il sito. */
+/**
+ * Email accettabile in un `mailto:`: niente spazi, newline o caratteri di controllo (header
+ * injection nel client di posta) e forma `locale@dominio.tld`.
+ */
+const EMAIL_PATTERN = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+
+/** `mailto:` solo per email valide; altrimenti `null` (la riga mostra testo, non un link). */
 export function emailHref(email: string | null): string | null {
   const value = email?.trim() ?? "";
-  return value.length > 0 ? `mailto:${value}` : null;
+  if (!value || /[\s\u0000-\u001f\u007f]/.test(value) || !EMAIL_PATTERN.test(value)) {
+    return null;
+  }
+  return `mailto:${value}`;
 }
 
+/** Solo `https://`: la capability `opener:allow-open-url` è limitata a https e mailto. */
 export function websiteHref(website: string | null): string | null {
   const value = website?.trim() ?? "";
-  if (!value) return null;
-  return /^https?:\/\//i.test(value) ? value : null;
+  if (!value || /[\s\u0000-\u001f\u007f]/.test(value)) return null;
+  return /^https:\/\//i.test(value) ? value : null;
 }
 
 export function isSameSettings(left: Settings, right: Settings): boolean {

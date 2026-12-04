@@ -7,8 +7,8 @@ import { EMPTY_SNAPSHOT, isStale, type GameSnapshot } from "../../shared/game";
 /**
  * Stato di gioco condiviso con il backend.
  *
- * Ordine di sottoscrizione: listener registrato **prima** della prima `getState`, così nessun
- * evento può cadere nel vuoto. `applySnapshot` scarta le revisioni già viste.
+ * Ordine rigoroso: `await listen(...)` **poi** `getState()`. Così un evento emesso tra il mount e
+ * la prima lettura non cade nel vuoto; `applySnapshot` scarta comunque le revisioni già viste.
  */
 export function useGameState() {
   const [state, setState] = useState<GameSnapshot>(EMPTY_SNAPSHOT);
@@ -24,20 +24,22 @@ export function useGameState() {
     let disposed = false;
     let unlisten: (() => void) | undefined;
 
-    void listenGameState((snapshot) => {
-      if (!disposed) applySnapshot(snapshot);
-    }).then((stop) => {
-      if (disposed) stop();
-      else unlisten = stop;
-    });
-
-    void getState()
-      .then((snapshot) => {
+    async function start() {
+      unlisten = await listenGameState((snapshot) => {
         if (!disposed) applySnapshot(snapshot);
-      })
-      .catch((error: unknown) => {
-        console.error("get_state fallita", error);
       });
+      if (disposed) {
+        unlisten();
+        return;
+      }
+
+      const snapshot = await getState();
+      if (!disposed) applySnapshot(snapshot);
+    }
+
+    void start().catch((error: unknown) => {
+      console.error("sottoscrizione game:state/get_state fallita", error);
+    });
 
     return () => {
       disposed = true;

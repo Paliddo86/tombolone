@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 // @ts-expect-error type error without @types/node package
@@ -17,6 +17,11 @@ export default defineConfig(() => ({
         projection: new URL("./projection.html", import.meta.url).pathname,
       },
     },
+  },
+
+  test: {
+    environment: "node",
+    include: ["src/**/*.test.ts"],
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

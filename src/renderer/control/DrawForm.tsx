@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from "react";
 
+import { parseDrawInput } from "./parseDrawInput";
+
 interface DrawFormProps {
   /** `null` = input non numerico: il genitore mostra il toast, il backend non viene chiamato. */
   onSubmit: (n: number | null) => void;
@@ -17,15 +19,7 @@ export function DrawForm({ onSubmit, disabled }: DrawFormProps) {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const trimmed = value.trim();
-    const parsed = Number.parseInt(trimmed, 10);
-
-    if (trimmed.length === 0 || Number.isNaN(parsed) || !/^\d{1,3}$/.test(trimmed)) {
-      setValue("");
-      onSubmit(null);
-      return;
-    }
-
+    const parsed = parseDrawInput(value);
     setValue("");
     onSubmit(parsed);
   }

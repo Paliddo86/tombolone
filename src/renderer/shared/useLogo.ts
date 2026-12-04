@@ -6,35 +6,41 @@ import { listenSettings } from "../../lib/events";
 /**
  * Data URL del logo normalizzato dal backend.
  *
- * Il backend ha la cache: qui si rilegge solo all'avvio e a ogni `settings:changed`
- * (import o clear del logo), così la proiezione si aggiorna senza riavvio.
+ * Listener registrato **prima** della prima lettura: un `settings:changed` immediato (import logo
+ * subito dopo l'avvio) non viene perso. Il backend ha la sua cache, quindi la rilettura è cheap.
  */
 export function useLogo(): string | null {
   const [dataUrl, setDataUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let disposed = false;
-    let stop: (() => void) | undefined;
+    let unlisten: (() => void) | undefined;
 
-    function load() {
-      void readLogoDataUrl()
-        .then((url) => {
-          if (!disposed) setDataUrl(url);
-        })
-        .catch((error: unknown) => {
-          console.error("read_logo_data_url fallita", error);
-        });
+    async function load() {
+      const url = await readLogoDataUrl();
+      if (!disposed) setDataUrl(url);
     }
 
-    void listenSettings(() => load()).then((unlisten) => {
-      if (disposed) unlisten();
-      else stop = unlisten;
+    async function start() {
+      unlisten = await listenSettings(() => {
+        void load().catch((error: unknown) => {
+          console.error("read_logo_data_url fallita", error);
+        });
+      });
+      if (disposed) {
+        unlisten();
+        return;
+      }
+      await load();
+    }
+
+    void start().catch((error: unknown) => {
+      console.error("sottoscrizione settings:changed/read_logo_data_url fallita", error);
     });
-    load();
 
     return () => {
       disposed = true;
-      stop?.();
+      unlisten?.();
     };
   }, []);
 

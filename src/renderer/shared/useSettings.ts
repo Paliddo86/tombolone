@@ -8,7 +8,8 @@ import { DEFAULT_SETTINGS, isSameSettings, type Settings } from "../../shared/se
  * Impostazioni condivise con il backend.
  *
  * Il backend resta l'autorità: qui si applica ciò che risponde `cmd_set_settings` o che arriva
- * dall'evento `settings:changed`, senza dedurre stato locale.
+ * dall'evento `settings:changed`, senza dedurre stato locale. Listener registrato **prima** della
+ * prima lettura, così nessun cambiamento cade nel buco tra mount e `get_settings`.
  */
 export function useSettings() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -19,26 +20,28 @@ export function useSettings() {
 
   useEffect(() => {
     let disposed = false;
-    let stop: (() => void) | undefined;
+    let unlisten: (() => void) | undefined;
 
-    void listenSettings((next) => {
-      if (!disposed) applySettings(next);
-    }).then((unlisten) => {
-      if (disposed) unlisten();
-      else stop = unlisten;
-    });
-
-    void getSettings()
-      .then((next) => {
+    async function start() {
+      unlisten = await listenSettings((next) => {
         if (!disposed) applySettings(next);
-      })
-      .catch((error: unknown) => {
-        console.error("get_settings fallita", error);
       });
+      if (disposed) {
+        unlisten();
+        return;
+      }
+
+      const next = await getSettings();
+      if (!disposed) applySettings(next);
+    }
+
+    void start().catch((error: unknown) => {
+      console.error("sottoscrizione settings:changed/get_settings fallita", error);
+    });
 
     return () => {
       disposed = true;
-      stop?.();
+      unlisten?.();
     };
   }, [applySettings]);
 

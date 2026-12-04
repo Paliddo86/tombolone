@@ -3,5 +3,5 @@
   "identifier": "projection-window",
   "description": "Finestra di proiezione: sola lettura, solo eventi di stato",
   "windows": ["projection"],
-  "permissions": ["core:default", "core:event:default"]
+  "permissions": ["core:default"]
 }
