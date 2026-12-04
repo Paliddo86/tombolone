@@ -1,0 +1,24 @@
+# Dipendenze
+node_modules/
+
+# Build frontend
+dist/
+coverage/
+
+# Build Rust / Tauri
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Sistema e log
+.DS_Store
+*.log
+
+# Ambiente
+.env
+.env.*
+!.env.example
+
+# Editor
+.idea/
+.vscode/*
+!.vscode/extensions.json
