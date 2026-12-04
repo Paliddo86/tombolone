@@ -5,7 +5,7 @@
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub const MIN_NUMBER: u8 = 1;
 pub const MAX_NUMBER: u8 = 90;
@@ -30,6 +30,14 @@ pub struct GameState {
     rev: u64,
 }
 
+/// Forma persistita su `state.json`: solo ciò che serve a ricostruire la partita.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedGame {
+    pub drawn: Vec<u8>,
+    pub rev: u64,
+}
+
 /// Copia dello stato inviata al frontend (risposte dei comandi e evento `game:state`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct GameSnapshot {
@@ -48,7 +56,11 @@ pub struct GameStore(Mutex<GameState>);
 
 impl GameStore {
     pub fn new() -> Self {
-        Self(Mutex::new(GameState::new()))
+        Self::with_state(GameState::new())
+    }
+
+    pub fn with_state(state: GameState) -> Self {
+        Self(Mutex::new(state))
     }
 
     pub fn lock(&self) -> Result<std::sync::MutexGuard<'_, GameState>, StorePoisoned> {
@@ -124,6 +136,29 @@ impl GameState {
         self.drawn.clear();
         self.history.clear();
         self.rev += 1;
+    }
+
+    /// Ricostruisce lo stato da `state.json`. `None` se i numeri non rispettano gli invarianti
+    /// (fuori range o duplicati): il chiamante ricade sul backup o sui default.
+    pub fn from_saved(saved: &SavedGame) -> Option<Self> {
+        if saved.drawn.len() > TOTAL_NUMBERS as usize {
+            return None;
+        }
+
+        let mut state = Self::new();
+        for &n in &saved.drawn {
+            // `draw` valida range e duplicati; qui l'errore significa file incoerente.
+            state.draw(n).ok()?;
+        }
+        state.rev = saved.rev;
+        Some(state)
+    }
+
+    pub fn to_saved(&self) -> SavedGame {
+        SavedGame {
+            drawn: self.drawn.clone(),
+            rev: self.rev,
+        }
     }
 
     pub fn snapshot(&self) -> GameSnapshot {
@@ -290,6 +325,37 @@ mod tests {
         assert_eq!(snapshot.last6, vec![88, 12]);
         assert_eq!(snapshot.rev, state.rev);
         assert_eq!(snapshot.total, 90);
+    }
+
+    #[test]
+    fn saved_game_roundtrips_through_state() {
+        let mut state = drawn_state(&[4, 21, 90]);
+        state.undo();
+
+        let saved = state.to_saved();
+        let restored = GameState::from_saved(&saved).expect("stato valido");
+
+        assert_eq!(restored, state);
+        assert_eq!(restored.last6(), vec![4, 21]);
+        assert_eq!(restored.snapshot().rev, state.snapshot().rev);
+    }
+
+    #[test]
+    fn saved_game_with_duplicates_is_rejected() {
+        let saved = SavedGame {
+            drawn: vec![5, 5],
+            rev: 2,
+        };
+        assert!(GameState::from_saved(&saved).is_none());
+    }
+
+    #[test]
+    fn saved_game_with_out_of_range_numbers_is_rejected() {
+        let saved = SavedGame {
+            drawn: vec![0, 91],
+            rev: 2,
+        };
+        assert!(GameState::from_saved(&saved).is_none());
     }
 
     #[test]

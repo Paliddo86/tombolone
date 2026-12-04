@@ -1,27 +1,56 @@
 mod commands;
+mod events;
 mod game;
+mod game_persist;
 mod logo;
 mod monitor;
+mod persist;
 mod settings;
 mod windows;
 
-use tauri::Manager;
+use tauri::{Manager, WindowEvent};
 
 use game::GameStore;
+use game_persist::{load_state, GamePersister, STATE_FILE};
 use logo::LogoStore;
 use settings::{SettingsStore, SETTINGS_FILE};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
-        .manage(GameStore::new())
         .setup(|app| {
             let directory = app.path().app_config_dir()?;
-            app.manage(LogoStore::new(&directory));
-            app.manage(SettingsStore::load(directory.join(SETTINGS_FILE)));
+
+            let settings = SettingsStore::load(directory.join(SETTINGS_FILE));
+            let logo = LogoStore::new(&directory);
+
+            // Logo orfano (crash o rollback di settings): il file non è più referenziato.
+            let has_logo = settings
+                .get()
+                .map(|current| current.logo_path.is_some())
+                .unwrap_or(false);
+            if !has_logo && let Err(error) = logo.remove_orphan() {
+                eprintln!("[logo] rimozione del logo orfano fallita: {error}");
+            }
+
+            let state_path = directory.join(STATE_FILE);
+            app.manage(GameStore::with_state(load_state(&state_path)));
+            app.manage(GamePersister::start(state_path));
+            app.manage(logo);
+            app.manage(settings);
             Ok(())
+        })
+        // Flush sincrono alla chiusura della finestra di controllo: nessuna estrazione persa.
+        .on_window_event(|window, event| {
+            if window.label() == commands::CONTROL_WINDOW_LABEL
+                && matches!(event, WindowEvent::CloseRequested { .. })
+                && let Some(persister) = window.app_handle().try_state::<GamePersister>()
+                && let Err(error) = persister.flush()
+            {
+                eprintln!("[state] flush su CloseRequested fallito: {error}");
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::cmd_get_state,
@@ -37,6 +66,16 @@ pub fn run() {
             commands::cmd_open_projection,
             commands::cmd_close_projection,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    app.run(|app_handle, event| {
+        // Ultima rete di sicurezza: flush anche quando l'app esce dal menu o da Cmd+Q.
+        if matches!(event, tauri::RunEvent::Exit)
+            && let Some(persister) = app_handle.try_state::<GamePersister>()
+            && let Err(error) = persister.flush()
+        {
+            eprintln!("[state] flush su RunEvent::Exit fallito: {error}");
+        }
+    });
 }

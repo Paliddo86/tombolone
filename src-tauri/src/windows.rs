@@ -1,9 +1,12 @@
 //! Ciclo di vita della finestra "projection": creazione, copertura del monitor, chiusura.
 
+use std::time::Duration;
+
 use serde::Serialize;
-use tauri::{AppHandle, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::commands::CommandError;
+use crate::events::PROJECTION_STATUS_EVENT;
 use crate::monitor::{choose_projection_monitor, MonitorInfo};
 
 pub const PROJECTION_LABEL: &str = "projection";
@@ -25,15 +28,21 @@ pub struct ProjectionStatus {
 pub fn open_projection(app: &AppHandle) -> Result<ProjectionStatus, CommandError> {
     if let Some(window) = app.get_webview_window(PROJECTION_LABEL) {
         // Doppio click su "Apri proiezione": niente seconde finestre, solo focus.
-        window.show()?;
-        window.set_focus()?;
-        return Ok(ProjectionStatus {
-            open: true,
-            monitor: window
-                .current_monitor()?
-                .and_then(|monitor| monitor.name().cloned()),
-            fallback: is_single_screen(app),
-        });
+        match window.show().and_then(|()| window.set_focus()) {
+            Ok(()) => {
+                return Ok(ProjectionStatus {
+                    open: true,
+                    monitor: window
+                        .current_monitor()?
+                        .and_then(|monitor| monitor.name().cloned()),
+                    fallback: is_single_screen(app),
+                });
+            }
+            // Finestra già in chiusura: si prosegue con la ricreazione (con retry).
+            Err(error) => eprintln!(
+                "[projection] finestra esistente non riutilizzabile ({error}); la ricreo"
+            ),
+        }
     }
 
     match resolve_target_monitor(app)? {
@@ -42,23 +51,21 @@ pub fn open_projection(app: &AppHandle) -> Result<ProjectionStatus, CommandError
             let position = monitor.position();
             let size = monitor.size();
 
-            let window = WebviewWindowBuilder::new(
-                app,
-                PROJECTION_LABEL,
-                WebviewUrl::App(PROJECTION_ENTRY.into()),
-            )
-            .title(PROJECTION_TITLE)
-            .decorations(false)
-            .resizable(false)
-            .skip_taskbar(true)
-            // Il flash bianco si evita mostrando la finestra solo dopo il primo paint.
-            .visible(false)
-            // Il builder accetta unità LOGICHE: a DPI 125/150% la posizione fisica va divisa
-            // per lo scale factor, altrimenti la finestra sborda dal monitor.
-            .position(position.x as f64 / scale, position.y as f64 / scale)
-            .inner_size(size.width as f64 / scale, size.height as f64 / scale)
-            .build()?;
+            let window = build_projection_window(app, |builder| {
+                builder
+                    .title(PROJECTION_TITLE)
+                    .decorations(false)
+                    .resizable(false)
+                    .skip_taskbar(true)
+                    // Il flash bianco si evita mostrando la finestra solo dopo il primo paint.
+                    .visible(false)
+                    // Il builder accetta unità LOGICHE: a DPI 125/150% la posizione fisica va
+                    // divisa per lo scale factor, altrimenti la finestra sborda dal monitor.
+                    .position(position.x as f64 / scale, position.y as f64 / scale)
+                    .inner_size(size.width as f64 / scale, size.height as f64 / scale)
+            })?;
 
+            watch_projection_lifecycle(app, &window);
             cover_monitor(&window, &monitor)?;
             window.show()?;
             window.set_focus()?;
@@ -75,17 +82,15 @@ pub fn open_projection(app: &AppHandle) -> Result<ProjectionStatus, CommandError
             println!(
                 "[projection] nessun secondo monitor: fallback finestra {FALLBACK_WIDTH}x{FALLBACK_HEIGHT} centrata"
             );
-            let window = WebviewWindowBuilder::new(
-                app,
-                PROJECTION_LABEL,
-                WebviewUrl::App(PROJECTION_ENTRY.into()),
-            )
-            .title(PROJECTION_TITLE)
-            .inner_size(FALLBACK_WIDTH, FALLBACK_HEIGHT)
-            .center()
-            .visible(false)
-            .build()?;
+            let window = build_projection_window(app, |builder| {
+                builder
+                    .title(PROJECTION_TITLE)
+                    .inner_size(FALLBACK_WIDTH, FALLBACK_HEIGHT)
+                    .center()
+                    .visible(false)
+            })?;
 
+            watch_projection_lifecycle(app, &window);
             window.show()?;
             window.set_focus()?;
 
@@ -127,6 +132,54 @@ pub fn close_projection(app: &AppHandle) -> Result<ProjectionStatus, CommandErro
         monitor: None,
         fallback: false,
     })
+}
+
+/// Crea la finestra di proiezione; se il label è ancora occupato da una finestra in chiusura
+/// riprova brevemente invece di fallire subito.
+fn build_projection_window(
+    app: &AppHandle,
+    configure: impl Fn(WebviewWindowBuilder<'_, tauri::Wry, AppHandle>) -> WebviewWindowBuilder<'_, tauri::Wry, AppHandle>,
+) -> Result<WebviewWindow, CommandError> {
+    const ATTEMPTS: usize = 4;
+    let mut last_error: Option<tauri::Error> = None;
+
+    for attempt in 0..ATTEMPTS {
+        let builder = WebviewWindowBuilder::new(
+            app,
+            PROJECTION_LABEL,
+            WebviewUrl::App(PROJECTION_ENTRY.into()),
+        );
+        match configure(builder).build() {
+            Ok(window) => return Ok(window),
+            Err(error) => {
+                last_error = Some(error);
+                if attempt + 1 < ATTEMPTS {
+                    std::thread::sleep(Duration::from_millis(120));
+                }
+            }
+        }
+    }
+
+    Err(last_error.map(CommandError::from).unwrap_or_else(|| CommandError::Window {
+        message: "creazione della finestra di proiezione fallita".to_string(),
+    }))
+}
+
+/// Chiusura manuale della proiezione: il controllo deve tornare "Proiezione chiusa".
+fn watch_projection_lifecycle(app: &AppHandle, window: &WebviewWindow) {
+    let app_handle = app.clone();
+    window.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            let status = ProjectionStatus {
+                open: false,
+                monitor: None,
+                fallback: false,
+            };
+            if let Err(error) = app_handle.emit(PROJECTION_STATUS_EVENT, &status) {
+                eprintln!("[projection] emit {PROJECTION_STATUS_EVENT} su Destroyed fallito: {error}");
+            }
+        }
+    });
 }
 
 fn resolve_target_monitor(app: &AppHandle) -> Result<Option<Monitor>, CommandError> {

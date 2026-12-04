@@ -4,12 +4,15 @@
 //! o corrotto → default, con log) e nessun panic sul percorso di avvio.
 
 use std::fmt;
-use std::fs::{self, File};
-use std::io::{ErrorKind, Write};
-use std::path::{Path, PathBuf};
+use std::fs;
+use std::path::Path;
+use std::io::ErrorKind;
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
+
+use crate::persist::write_atomic;
 
 pub const SETTINGS_FILE: &str = "settings.json";
 pub const DEFAULT_TITLE: &str = "Tombolone";
@@ -160,24 +163,6 @@ pub fn validate(candidate: &Settings) -> Result<Settings, SettingsError> {
         theme: candidate.theme,
         author: candidate.author.clone(),
     })
-}
-
-/// Scrittura atomica: `*.tmp` + `sync_all` + `rename`, poi sync della directory (Unix).
-pub(crate) fn write_atomic(path: &Path, contents: &[u8]) -> std::io::Result<()> {
-    let temporary = path.with_extension("json.tmp");
-    {
-        let mut file = File::create(&temporary)?;
-        file.write_all(contents)?;
-        file.sync_all()?;
-    }
-    fs::rename(&temporary, path)?;
-
-    #[cfg(unix)]
-    if let Some(directory) = path.parent() {
-        File::open(directory)?.sync_all()?;
-    }
-
-    Ok(())
 }
 
 /// Ripara i valori caricati da disco: titolo non valido → default, logo sparito/invalido → rimosso.

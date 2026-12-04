@@ -12,7 +12,8 @@ use std::sync::Mutex;
 use base64::Engine;
 use image::{DynamicImage, ImageFormat};
 
-use crate::settings::{write_atomic, LOGO_EXTENSIONS};
+use crate::persist::write_atomic;
+use crate::settings::LOGO_EXTENSIONS;
 
 pub const LOGO_FILE: &str = "logo.png";
 /// Limite di ingresso: file più grandi vengono rifiutati prima della decodifica.
@@ -26,6 +27,7 @@ pub const MAX_DECODE_SIDE: u32 = 12_000;
 pub enum LogoError {
     UnsupportedExtension { path: String },
     NotFound { path: String },
+    NotAFile { path: String },
     TooLarge { bytes: u64, max: u64 },
     NotAnImage { message: String },
     Persist { message: String },
@@ -40,6 +42,9 @@ impl fmt::Display for LogoError {
                 LOGO_EXTENSIONS.join(", ")
             ),
             Self::NotFound { path } => write!(formatter, "File logo non trovato: {path}"),
+            Self::NotAFile { path } => {
+                write!(formatter, "Il logo non è un file regolare: {path}")
+            }
             Self::TooLarge { bytes, max } => write!(
                 formatter,
                 "Logo troppo grande: {:.1} MB (massimo {:.0} MB)",
@@ -112,6 +117,25 @@ impl LogoStore {
         Ok(())
     }
 
+    /// Rimuove un `logo.png` non referenziato da `settings.logo_path` (orfano da crash o
+    /// rollback delle impostazioni). Ritorna `true` se il file è stato eliminato.
+    pub fn remove_orphan(&self) -> Result<bool, LogoError> {
+        match fs::remove_file(&self.path) {
+            Ok(()) => {
+                self.invalidate();
+                println!(
+                    "[logo] rimosso logo orfano non referenziato: {}",
+                    self.path.display()
+                );
+                Ok(true)
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(LogoError::Persist {
+                message: format!("{}: {error}", self.path.display()),
+            }),
+        }
+    }
+
     /// Data URL del logo corrente (`None` se non esiste), servita dalla cache quando possibile.
     pub fn data_url(&self) -> Result<Option<String>, LogoError> {
         let mut cache = self.cache.lock().map_err(|_| LogoError::Persist {
@@ -143,8 +167,12 @@ impl LogoStore {
     }
 
     fn invalidate(&self) {
-        if let Ok(mut cache) = self.cache.lock() {
-            *cache = LogoCache::Unknown;
+        match self.cache.lock() {
+            Ok(mut cache) => *cache = LogoCache::Unknown,
+            // Lock avvelenato: la cache resta stantia, ma il problema va visto nei log.
+            Err(error) => eprintln!(
+                "[logo] cache non invalidata: lock avvelenato ({error}); possibile logo stantio"
+            ),
         }
     }
 }
@@ -164,6 +192,12 @@ fn validate_source(source: &Path) -> Result<(), LogoError> {
     let metadata = fs::metadata(source).map_err(|_| LogoError::NotFound {
         path: source.display().to_string(),
     })?;
+    if !metadata.is_file() {
+        // FIFO, socket o directory: non sono immagini e la lettura potrebbe bloccare.
+        return Err(LogoError::NotAFile {
+            path: source.display().to_string(),
+        });
+    }
     if metadata.len() > MAX_LOGO_BYTES {
         return Err(LogoError::TooLarge {
             bytes: metadata.len(),
@@ -333,6 +367,37 @@ mod tests {
             .decode(payload)
             .expect("base64 valido");
         assert_eq!(&decoded[..8], b"\x89PNG\r\n\x1a\n", "firma PNG");
+        fs::remove_dir_all(directory).expect("cleanup");
+    }
+
+    #[test]
+    fn removal_rejects_directories() {
+        let directory = test_dir("not-a-file");
+        let source = directory.join("cartella.png");
+        fs::create_dir(&source).expect("directory con estensione immagine");
+        let store = LogoStore::new(&directory);
+
+        let error = store.import(&source).expect_err("directory rifiutata");
+
+        assert!(matches!(error, LogoError::NotAFile { .. }));
+        fs::remove_dir_all(directory).expect("cleanup");
+    }
+
+    #[test]
+    fn orphan_logo_is_removed() {
+        let directory = test_dir("orphan");
+        let source = directory.join("scelto.png");
+        write_png(&source, 32, 32);
+        let store = LogoStore::new(&directory);
+        store.import(&source).expect("import valido");
+        assert!(fs::read(&store.path).is_ok(), "logo presente");
+
+        let removed = store.remove_orphan().expect("rimozione orfano");
+
+        assert!(removed, "orfano rimosso");
+        assert!(!store.path.exists());
+        assert_eq!(store.data_url().expect("lettura"), None);
+        assert!(!store.remove_orphan().expect("idempotente"), "secondo giro: nulla da fare");
         fs::remove_dir_all(directory).expect("cleanup");
     }
 

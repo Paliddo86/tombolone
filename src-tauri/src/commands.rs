@@ -8,17 +8,13 @@ use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
 use std::path::Path;
 
+use crate::events::{GAME_STATE_EVENT, PROJECTION_STATUS_EVENT, SETTINGS_CHANGED_EVENT};
 use crate::game::{GameError, GameSnapshot, GameStore, StorePoisoned};
+use crate::game_persist::GamePersister;
 use crate::logo::{LogoError, LogoStore};
 use crate::settings::{Settings, SettingsError, SettingsStore};
 use crate::windows::{self, ProjectionStatus};
 
-/// Evento broadcast con lo stato completo della partita (tutte le webview).
-pub const GAME_STATE_EVENT: &str = "game:state";
-/// Evento con lo stato della finestra di proiezione (aperta/chiusa, monitor, fallback).
-pub const PROJECTION_STATUS_EVENT: &str = "projection:status";
-/// Evento broadcast con le impostazioni salvate.
-pub const SETTINGS_CHANGED_EVENT: &str = "settings:changed";
 /// Unica finestra autorizzata a mutare lo stato.
 pub const CONTROL_WINDOW_LABEL: &str = "main";
 
@@ -75,6 +71,7 @@ impl From<LogoError> for CommandError {
         match error {
             LogoError::UnsupportedExtension { .. }
             | LogoError::NotFound { .. }
+            | LogoError::NotAFile { .. }
             | LogoError::TooLarge { .. }
             | LogoError::NotAnImage { .. } => Self::InvalidLogo {
                 message: error.to_string(),
@@ -104,6 +101,7 @@ pub fn cmd_draw(
     app: AppHandle,
     window: WebviewWindow,
     store: State<'_, GameStore>,
+    persister: State<'_, GamePersister>,
     n: u8,
 ) -> Result<GameSnapshot, CommandError> {
     require_control_window(&window)?;
@@ -111,9 +109,11 @@ pub fn cmd_draw(
     let snapshot = {
         let mut state = store.lock()?;
         state.draw(n)?;
-        state.snapshot()
+        let snapshot = state.snapshot();
+        persister.schedule(state.to_saved());
+        snapshot
     };
-    broadcast_state(&app, &snapshot)?;
+    broadcast_state(&app, &snapshot);
     Ok(snapshot)
 }
 
@@ -122,16 +122,21 @@ pub fn cmd_undo(
     app: AppHandle,
     window: WebviewWindow,
     store: State<'_, GameStore>,
+    persister: State<'_, GamePersister>,
 ) -> Result<GameSnapshot, CommandError> {
     require_control_window(&window)?;
 
     let (snapshot, changed) = {
         let mut state = store.lock()?;
         let changed = state.undo();
-        (state.snapshot(), changed)
+        let snapshot = state.snapshot();
+        if changed {
+            persister.schedule(state.to_saved());
+        }
+        (snapshot, changed)
     };
     if changed {
-        broadcast_state(&app, &snapshot)?;
+        broadcast_state(&app, &snapshot);
     }
     Ok(snapshot)
 }
@@ -141,15 +146,18 @@ pub fn cmd_reset(
     app: AppHandle,
     window: WebviewWindow,
     store: State<'_, GameStore>,
+    persister: State<'_, GamePersister>,
 ) -> Result<GameSnapshot, CommandError> {
     require_control_window(&window)?;
 
     let snapshot = {
         let mut state = store.lock()?;
         state.reset();
-        state.snapshot()
+        let snapshot = state.snapshot();
+        persister.schedule(state.to_saved());
+        snapshot
     };
-    broadcast_state(&app, &snapshot)?;
+    broadcast_state(&app, &snapshot);
     Ok(snapshot)
 }
 
@@ -168,7 +176,7 @@ pub fn cmd_set_settings(
     require_control_window(&window)?;
 
     let saved = store.replace(settings)?;
-    broadcast_settings(&app, &saved)?;
+    broadcast_settings(&app, &saved);
     Ok(saved)
 }
 
@@ -183,7 +191,7 @@ pub fn cmd_set_logo(
     require_control_window(&window)?;
 
     let saved = apply_logo(&logo, &settings, Path::new(&path))?;
-    broadcast_settings(&app, &saved)?;
+    broadcast_settings(&app, &saved);
     Ok(saved)
 }
 
@@ -197,7 +205,7 @@ pub fn cmd_clear_logo(
     require_control_window(&window)?;
 
     let saved = apply_clear_logo(&logo, &settings)?;
-    broadcast_settings(&app, &saved)?;
+    broadcast_settings(&app, &saved);
     Ok(saved)
 }
 
@@ -221,7 +229,7 @@ pub fn cmd_open_projection(
     require_control_window(&window)?;
 
     let status = windows::open_projection(&app)?;
-    emit_projection_status(&app, &status)?;
+    emit_projection_status(&app, &status);
     Ok(status)
 }
 
@@ -233,7 +241,7 @@ pub fn cmd_close_projection(
     require_control_window(&window)?;
 
     let status = windows::close_projection(&app)?;
-    emit_projection_status(&app, &status)?;
+    emit_projection_status(&app, &status);
     Ok(status)
 }
 
@@ -271,28 +279,25 @@ fn require_control_window(window: &WebviewWindow) -> Result<(), CommandError> {
     })
 }
 
-fn broadcast_state(app: &AppHandle, snapshot: &GameSnapshot) -> Result<(), CommandError> {
-    app.emit(GAME_STATE_EVENT, snapshot)
-        .map_err(|error| CommandError::Internal {
-            message: format!("broadcast {GAME_STATE_EVENT} fallito: {error}"),
-        })
+// Il broadcast non può far fallire una mutazione già applicata: si logga e si restituisce Ok,
+// altrimenti le finestre divergono da uno stato che il backend considera valido.
+
+fn broadcast_state(app: &AppHandle, snapshot: &GameSnapshot) {
+    if let Err(error) = app.emit(GAME_STATE_EVENT, snapshot) {
+        eprintln!("[ipc] broadcast {GAME_STATE_EVENT} fallito: {error}");
+    }
 }
 
-fn broadcast_settings(app: &AppHandle, settings: &Settings) -> Result<(), CommandError> {
-    app.emit(SETTINGS_CHANGED_EVENT, settings)
-        .map_err(|error| CommandError::Internal {
-            message: format!("broadcast {SETTINGS_CHANGED_EVENT} fallito: {error}"),
-        })
+fn broadcast_settings(app: &AppHandle, settings: &Settings) {
+    if let Err(error) = app.emit(SETTINGS_CHANGED_EVENT, settings) {
+        eprintln!("[ipc] broadcast {SETTINGS_CHANGED_EVENT} fallito: {error}");
+    }
 }
 
-fn emit_projection_status(
-    app: &AppHandle,
-    status: &ProjectionStatus,
-) -> Result<(), CommandError> {
-    app.emit(PROJECTION_STATUS_EVENT, status)
-        .map_err(|error| CommandError::Internal {
-            message: format!("broadcast {PROJECTION_STATUS_EVENT} fallito: {error}"),
-        })
+fn emit_projection_status(app: &AppHandle, status: &ProjectionStatus) {
+    if let Err(error) = app.emit(PROJECTION_STATUS_EVENT, status) {
+        eprintln!("[ipc] broadcast {PROJECTION_STATUS_EVENT} fallito: {error}");
+    }
 }
 
 #[cfg(test)]
