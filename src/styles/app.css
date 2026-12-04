@@ -242,6 +242,12 @@ button.cell:focus-visible {
   image-rendering: auto;
 }
 
+/* Fallback: icona app, stessa identità di Dock/taskbar. */
+.projection-logo--app {
+  height: 100%;
+  border-radius: 18%;
+}
+
 .projection-banner {
   margin: 0;
   padding: clamp(6px, 1vmin, 12px) clamp(16px, 2.6vw, 64px);

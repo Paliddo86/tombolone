@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Icona app Tombolone (1024×1024).
+  Idea: cartella della tombola — griglia 3×3 di caselle crema, una casella oro con la pallina.
+  Palette dai design token: verde #0E6B46 (fondo), crema #F7F3E8 (caselle),
+  oro #E8B33A (accento), #12160F (pallina). Forme piene, nessun gradiente, nessun testo.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Squircle di fondo (angoli ~22%) -->
+  <rect x="0" y="0" width="1024" height="1024" rx="226" ry="226" fill="#0E6B46"/>
+
+  <!-- Griglia 3×3 centrata, margine di sicurezza ~13% -->
+  <g>
+    <rect x="132" y="132" width="236" height="236" rx="34" fill="#F7F3E8"/>
+    <rect x="394" y="132" width="236" height="236" rx="34" fill="#F7F3E8"/>
+    <rect x="656" y="132" width="236" height="236" rx="34" fill="#F7F3E8"/>
+
+    <rect x="132" y="394" width="236" height="236" rx="34" fill="#F7F3E8"/>
+    <!-- Casella vincente: oro con pallina piena -->
+    <rect x="394" y="394" width="236" height="236" rx="34" fill="#E8B33A"/>
+    <circle cx="512" cy="512" r="54" fill="#12160F"/>
+    <rect x="656" y="394" width="236" height="236" rx="34" fill="#F7F3E8"/>
+
+    <rect x="132" y="656" width="236" height="236" rx="34" fill="#F7F3E8"/>
+    <rect x="394" y="656" width="236" height="236" rx="34" fill="#F7F3E8"/>
+    <rect x="656" y="656" width="236" height="236" rx="34" fill="#F7F3E8"/>
+  </g>
+</svg>
