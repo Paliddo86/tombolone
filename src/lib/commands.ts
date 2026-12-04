@@ -9,6 +9,7 @@ export type CommandError =
   | { kind: "already_drawn"; n: number }
   | { kind: "forbidden"; message: string }
   | { kind: "invalid_settings"; message: string }
+  | { kind: "invalid_logo"; message: string }
   | { kind: "window"; message: string }
   | { kind: "internal"; message: string };
 
@@ -43,6 +44,18 @@ export function setSettings(settings: Settings): Promise<Settings> {
   return invoke<Settings>("cmd_set_settings", { settings });
 }
 
+export function setLogo(path: string): Promise<Settings> {
+  return invoke<Settings>("cmd_set_logo", { path });
+}
+
+export function clearLogo(): Promise<Settings> {
+  return invoke<Settings>("cmd_clear_logo");
+}
+
+export function readLogoDataUrl(): Promise<string | null> {
+  return invoke<string | null>("cmd_read_logo_data_url");
+}
+
 export function getProjectionStatus(): Promise<ProjectionStatus> {
   return invoke<ProjectionStatus>("cmd_get_projection_status");
 }
@@ -66,6 +79,7 @@ export function commandErrorMessage(error: unknown): string {
         return `Il numero ${typed.n} non è valido (1–90)`;
       case "forbidden":
       case "invalid_settings":
+      case "invalid_logo":
       case "window":
       case "internal":
         return typed.message;

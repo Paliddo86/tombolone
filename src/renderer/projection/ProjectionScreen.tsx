@@ -4,7 +4,9 @@ import { getProjectionStatus, type ProjectionStatus } from "../../lib/commands";
 import { listenProjectionStatus } from "../../lib/events";
 import { mostRecent } from "../../shared/game";
 import { useGameState } from "../shared/useGameState";
+import { useLogo } from "../shared/useLogo";
 import { useSettings } from "../shared/useSettings";
+import { useTheme } from "../shared/useTheme";
 import { NumberBoard } from "../shared/NumberBoard";
 import { ProjectionHeader } from "./ProjectionHeader";
 
@@ -18,7 +20,10 @@ import { ProjectionHeader } from "./ProjectionHeader";
 export function ProjectionScreen() {
   const { state } = useGameState();
   const { settings } = useSettings();
+  const logoSrc = useLogo();
   const [status, setStatus] = useState<ProjectionStatus | null>(null);
+
+  useTheme(settings.theme);
 
   useEffect(() => {
     let disposed = false;
@@ -49,9 +54,9 @@ export function ProjectionScreen() {
   return (
     <div
       className="grid h-full grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden"
-      style={{ background: "var(--bg-projection)", color: "var(--ink)" }}
+      style={{ background: "var(--projection-bg)", color: "var(--text)" }}
     >
-      <ProjectionHeader title={settings.title} />
+      <ProjectionHeader title={settings.title} logoSrc={logoSrc} />
 
       {status?.fallback ? (
         <p className="projection-banner" role="status">

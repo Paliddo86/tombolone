@@ -6,7 +6,10 @@
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
+use std::path::Path;
+
 use crate::game::{GameError, GameSnapshot, GameStore, StorePoisoned};
+use crate::logo::{LogoError, LogoStore};
 use crate::settings::{Settings, SettingsError, SettingsStore};
 use crate::windows::{self, ProjectionStatus};
 
@@ -27,6 +30,7 @@ pub enum CommandError {
     AlreadyDrawn { n: u8 },
     Forbidden { message: String },
     InvalidSettings { message: String },
+    InvalidLogo { message: String },
     Window { message: String },
     Internal { message: String },
 }
@@ -62,6 +66,22 @@ impl From<SettingsError> for CommandError {
                     message: error.to_string(),
                 }
             }
+        }
+    }
+}
+
+impl From<LogoError> for CommandError {
+    fn from(error: LogoError) -> Self {
+        match error {
+            LogoError::UnsupportedExtension { .. }
+            | LogoError::NotFound { .. }
+            | LogoError::TooLarge { .. }
+            | LogoError::NotAnImage { .. } => Self::InvalidLogo {
+                message: error.to_string(),
+            },
+            LogoError::Persist { .. } => Self::Internal {
+                message: error.to_string(),
+            },
         }
     }
 }
@@ -148,11 +168,44 @@ pub fn cmd_set_settings(
     require_control_window(&window)?;
 
     let saved = store.replace(settings)?;
-    app.emit(SETTINGS_CHANGED_EVENT, &saved)
-        .map_err(|error| CommandError::Internal {
-            message: format!("broadcast {SETTINGS_CHANGED_EVENT} fallito: {error}"),
-        })?;
+    broadcast_settings(&app, &saved)?;
     Ok(saved)
+}
+
+#[tauri::command]
+pub fn cmd_set_logo(
+    app: AppHandle,
+    window: WebviewWindow,
+    logo: State<'_, LogoStore>,
+    settings: State<'_, SettingsStore>,
+    path: String,
+) -> Result<Settings, CommandError> {
+    require_control_window(&window)?;
+
+    let saved = apply_logo(&logo, &settings, Path::new(&path))?;
+    broadcast_settings(&app, &saved)?;
+    Ok(saved)
+}
+
+#[tauri::command]
+pub fn cmd_clear_logo(
+    app: AppHandle,
+    window: WebviewWindow,
+    logo: State<'_, LogoStore>,
+    settings: State<'_, SettingsStore>,
+) -> Result<Settings, CommandError> {
+    require_control_window(&window)?;
+
+    let saved = apply_clear_logo(&logo, &settings)?;
+    broadcast_settings(&app, &saved)?;
+    Ok(saved)
+}
+
+#[tauri::command]
+pub fn cmd_read_logo_data_url(
+    logo: State<'_, LogoStore>,
+) -> Result<Option<String>, CommandError> {
+    Ok(logo.data_url()?)
 }
 
 #[tauri::command]
@@ -184,6 +237,28 @@ pub fn cmd_close_projection(
     Ok(status)
 }
 
+/// Normalizza il logo scelto e aggiorna `settings.logo_path` (logica dietro `cmd_set_logo`).
+fn apply_logo(
+    logo: &LogoStore,
+    settings: &SettingsStore,
+    source: &Path,
+) -> Result<Settings, CommandError> {
+    let stored = logo.import(source)?;
+
+    let mut candidate = settings.get()?;
+    candidate.logo_path = Some(stored);
+    Ok(settings.replace(candidate)?)
+}
+
+/// Rimuove il logo normalizzato e azzera `settings.logo_path` (logica dietro `cmd_clear_logo`).
+fn apply_clear_logo(logo: &LogoStore, settings: &SettingsStore) -> Result<Settings, CommandError> {
+    logo.clear()?;
+
+    let mut candidate = settings.get()?;
+    candidate.logo_path = None;
+    Ok(settings.replace(candidate)?)
+}
+
 fn require_control_window(window: &WebviewWindow) -> Result<(), CommandError> {
     if window.label() == CONTROL_WINDOW_LABEL {
         return Ok(());
@@ -203,6 +278,13 @@ fn broadcast_state(app: &AppHandle, snapshot: &GameSnapshot) -> Result<(), Comma
         })
 }
 
+fn broadcast_settings(app: &AppHandle, settings: &Settings) -> Result<(), CommandError> {
+    app.emit(SETTINGS_CHANGED_EVENT, settings)
+        .map_err(|error| CommandError::Internal {
+            message: format!("broadcast {SETTINGS_CHANGED_EVENT} fallito: {error}"),
+        })
+}
+
 fn emit_projection_status(
     app: &AppHandle,
     status: &ProjectionStatus,
@@ -211,4 +293,86 @@ fn emit_projection_status(
         .map_err(|error| CommandError::Internal {
             message: format!("broadcast {PROJECTION_STATUS_EVENT} fallito: {error}"),
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::{SettingsStore, SETTINGS_FILE};
+    use image::DynamicImage;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn test_dir(name: &str) -> std::path::PathBuf {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("orologio valido")
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "tombolone-commands-{}-{stamp}-{name}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&directory).expect("directory di test");
+        directory
+    }
+
+    fn write_png(path: &Path, width: u32, height: u32) {
+        let image = image::RgbaImage::from_fn(width, height, |x, _| {
+            image::Rgba([(x % 256) as u8, 64, 200, 255])
+        });
+        DynamicImage::ImageRgba8(image).save(path).expect("fixture PNG");
+    }
+
+    #[test]
+    fn set_logo_updates_settings_and_serves_data_url() {
+        let directory = test_dir("set-logo");
+        let source = directory.join("scelto.png");
+        write_png(&source, 1200, 600);
+        let logo = LogoStore::new(&directory);
+        let settings = SettingsStore::load(directory.join(SETTINGS_FILE));
+
+        let saved = apply_logo(&logo, &settings, &source).expect("logo applicato");
+
+        let stored = saved.logo_path.expect("logo_path valorizzato");
+        assert!(stored.exists(), "PNG normalizzato scritto su disco");
+        assert_eq!(settings.get().expect("stato").logo_path, Some(stored));
+        let data_url = logo.data_url().expect("lettura").expect("logo presente");
+        assert!(data_url.starts_with("data:image/png;base64,"));
+        fs::remove_dir_all(directory).expect("cleanup");
+    }
+
+    #[test]
+    fn clear_logo_removes_file_and_resets_setting() {
+        let directory = test_dir("clear-logo");
+        let source = directory.join("scelto.png");
+        write_png(&source, 64, 64);
+        let logo = LogoStore::new(&directory);
+        let settings = SettingsStore::load(directory.join(SETTINGS_FILE));
+        let saved = apply_logo(&logo, &settings, &source).expect("logo applicato");
+        let stored = saved.logo_path.expect("logo_path valorizzato");
+
+        let cleared = apply_clear_logo(&logo, &settings).expect("logo rimosso");
+
+        assert_eq!(cleared.logo_path, None);
+        assert_eq!(settings.get().expect("stato").logo_path, None);
+        assert!(!stored.exists(), "file logo cancellato");
+        assert_eq!(logo.data_url().expect("lettura"), None);
+        fs::remove_dir_all(directory).expect("cleanup");
+    }
+
+    #[test]
+    fn invalid_logo_keeps_settings_unchanged() {
+        let directory = test_dir("invalid-logo");
+        let source = directory.join("finto.png");
+        fs::write(&source, b"byte non decodificabili").expect("fixture");
+        let logo = LogoStore::new(&directory);
+        let settings = SettingsStore::load(directory.join(SETTINGS_FILE));
+
+        let error = apply_logo(&logo, &settings, &source).expect_err("logo non valido");
+
+        assert!(matches!(error, CommandError::InvalidLogo { .. }));
+        assert_eq!(settings.get().expect("stato").logo_path, None, "settings invariati");
+        assert_eq!(logo.data_url().expect("lettura"), None);
+        fs::remove_dir_all(directory).expect("cleanup");
+    }
 }

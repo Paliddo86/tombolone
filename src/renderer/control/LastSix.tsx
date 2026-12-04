@@ -13,10 +13,10 @@ export function LastSix({ last6 }: LastSixProps) {
   const lastFilledIndex = last6.length - 1;
 
   return (
-    <section className="rounded-[18px] border border-[var(--control-border)] bg-[var(--control-panel)] p-4">
+    <section className="rounded-[18px] border border-[var(--panel-border)] bg-[var(--panel-bg)] p-4">
       <header className="mb-3 flex items-baseline justify-between">
         <h2 className="text-sm font-bold tracking-wide uppercase">Ultimi 6</h2>
-        <span className="text-xs text-[var(--control-muted)]">uscita →</span>
+        <span className="text-xs text-[var(--text-muted)]">uscita →</span>
       </header>
       <ol className="grid grid-cols-3 gap-3">
         {slots.map((value, index) => {

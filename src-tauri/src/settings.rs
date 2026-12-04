@@ -163,7 +163,7 @@ pub fn validate(candidate: &Settings) -> Result<Settings, SettingsError> {
 }
 
 /// Scrittura atomica: `*.tmp` + `sync_all` + `rename`, poi sync della directory (Unix).
-fn write_atomic(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, contents: &[u8]) -> std::io::Result<()> {
     let temporary = path.with_extension("json.tmp");
     {
         let mut file = File::create(&temporary)?;

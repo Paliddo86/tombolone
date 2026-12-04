@@ -68,7 +68,7 @@ export function ResetDialog({ open, onCancel, onConfirm }: ResetDialogProps) {
         <h2 id="reset-dialog-title" className="text-xl font-extrabold">
           Azzerare la partita?
         </h2>
-        <p id="reset-dialog-description" className="mt-2 text-sm text-[var(--control-muted)]">
+        <p id="reset-dialog-description" className="mt-2 text-sm text-[var(--text-muted)]">
           I numeri estratti e lo storico ultimi 6 verranno cancellati. L&apos;operazione non è
           reversibile.
         </p>

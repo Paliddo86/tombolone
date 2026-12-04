@@ -1,11 +1,14 @@
+import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useState } from "react";
 
 import { version as appVersion } from "../../../package.json";
 import {
+  clearLogo,
   commandErrorMessage,
   draw,
   openProjection,
   reset,
+  setLogo,
   setSettings,
   undo,
   type ProjectionStatus,
@@ -16,7 +19,9 @@ import type { Settings } from "../../shared/settings";
 import { NumberBoard } from "../shared/NumberBoard";
 import { ToastStack } from "../shared/ToastStack";
 import { useGameState } from "../shared/useGameState";
+import { useLogo } from "../shared/useLogo";
 import { useSettings } from "../shared/useSettings";
+import { useTheme } from "../shared/useTheme";
 import { useToasts } from "../shared/useToasts";
 import { ActionBar } from "./ActionBar";
 import { DrawForm } from "./DrawForm";
@@ -28,10 +33,13 @@ export function ControlScreen() {
   const { state, applySnapshot } = useGameState();
   const { settings, applySettings } = useSettings();
   const { toasts, pushToast, dismissToast } = useToasts();
+  const logoPreviewUrl = useLogo();
 
   const [projection, setProjection] = useState<ProjectionStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [savingLogo, setSavingLogo] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -108,16 +116,60 @@ export function ControlScreen() {
     [applySettings, pushToast, savingSettings],
   );
 
+  useTheme(settings.theme);
+
+  const handleChooseLogo = useCallback(async () => {
+    if (savingLogo) return;
+    try {
+      const picked = await openFileDialog({
+        multiple: false,
+        directory: false,
+        title: "Scegli il logo della proiezione",
+        filters: [
+          { name: "Immagini", extensions: ["png", "jpg", "jpeg", "webp"] },
+        ],
+      });
+      if (typeof picked !== "string") return;
+
+      setSavingLogo(true);
+      setLogoError(null);
+      applySettings(await setLogo(picked));
+      pushToast("Logo aggiornato");
+    } catch (error) {
+      const message = commandErrorMessage(error);
+      setLogoError(message);
+      pushToast(message, "error");
+    } finally {
+      setSavingLogo(false);
+    }
+  }, [applySettings, pushToast, savingLogo]);
+
+  const handleClearLogo = useCallback(async () => {
+    if (savingLogo) return;
+    setSavingLogo(true);
+    setLogoError(null);
+    try {
+      applySettings(await clearLogo());
+      pushToast("Logo applicazione ripristinato");
+    } catch (error) {
+      const message = commandErrorMessage(error);
+      setLogoError(message);
+      pushToast(message, "error");
+    } finally {
+      setSavingLogo(false);
+    }
+  }, [applySettings, pushToast, savingLogo]);
+
   const lastDrawn = mostRecent(state.last6);
   const hasDrawnNumbers = state.drawn.length > 0;
 
   return (
-    <div className="flex h-full flex-col bg-[var(--control-bg)] text-[var(--control-ink)]">
-      <header className="flex shrink-0 items-center gap-4 border-b border-[var(--control-border)] px-6 py-3">
+    <div className="flex h-full flex-col bg-[var(--app-bg)] text-[var(--text)]">
+      <header className="flex shrink-0 items-center gap-4 border-b border-[var(--panel-border)] px-6 py-3">
         <h1 className="mr-auto text-2xl leading-tight font-extrabold tracking-tight">
           Tombolone
         </h1>
-        <p className="text-sm font-semibold text-[var(--control-muted)]" aria-live="polite">
+        <p className="text-sm font-semibold text-[var(--text-muted)]" aria-live="polite">
           {state.drawn.length} / {state.total} estratti
         </p>
         <button
@@ -130,7 +182,7 @@ export function ControlScreen() {
       </header>
 
       <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-1">
-        <main className="min-h-0 rounded-[18px] border border-[var(--control-border)] bg-[var(--control-panel)] p-3">
+        <main className="min-h-0 rounded-[18px] border border-[var(--panel-border)] bg-[var(--panel-bg)] p-3">
           <NumberBoard
             drawn={state.drawn}
             lastDrawn={lastDrawn}
@@ -153,7 +205,7 @@ export function ControlScreen() {
         </aside>
       </div>
 
-      <footer className="flex shrink-0 items-center gap-4 border-t border-[var(--control-border)] px-6 py-2 text-xs text-[var(--control-muted)]">
+      <footer className="flex shrink-0 items-center gap-4 border-t border-[var(--panel-border)] px-6 py-2 text-xs text-[var(--text-muted)]">
         <span>{projectionLabel(projection)}</span>
         <span className="ml-auto">Digita un numero e premi Invio per estrarre</span>
       </footer>
@@ -171,8 +223,13 @@ export function ControlScreen() {
         settings={settings}
         appVersion={appVersion}
         saving={savingSettings}
+        savingLogo={savingLogo}
+        logoPreviewUrl={logoPreviewUrl}
+        logoError={logoError}
         onClose={() => setSettingsOpen(false)}
         onSave={(next) => void handleSaveSettings(next)}
+        onChooseLogo={() => void handleChooseLogo()}
+        onClearLogo={() => void handleClearLogo()}
         onNotifyError={(message) => pushToast(message, "error")}
       />
     </div>
