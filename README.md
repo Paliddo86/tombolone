@@ -63,6 +63,19 @@ senza Finder interattivo (agente/CI locale, permessi automazione negati) può fa
 `execution error: Finder ha trovato un errore: Tempo di attesa AppleEvent scaduto. (-1712)`:
 in quel caso usare `--bundles app` in locale e lasciare il DMG alla CI.
 
+Workaround locale senza Finder (DMG non impaginato, ma valido e distribuibile):
+
+```bash
+APP=src-tauri/target/x86_64-apple-darwin/release/bundle/macos/Tombolone.app
+STAGE=$(mktemp -d) && cp -R "$APP" "$STAGE/" && ln -s /Applications "$STAGE/Applications"
+hdiutil create -volname "Tombolone" -srcfolder "$STAGE" -ov -format UDZO \
+  src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/Tombolone_0.1.0_x64.dmg
+rm -rf "$STAGE"
+```
+
+L'app prodotta non è firmata: per l'uso locale si può applicare una firma ad-hoc
+`codesign --force --deep -s - <app>`; per distribuirla serve firma Developer ID + notarizzazione.
+
 ## Build Windows
 
 Non si fa cross-compile da macOS: la build Windows gira in CI
