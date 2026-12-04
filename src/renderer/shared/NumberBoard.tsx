@@ -50,9 +50,11 @@ export function NumberBoard({
     return () => observer.disconnect();
   }, []);
 
+  // La proiezione usa cifre più grandi (leggibilità a 6–8 m): 0.5 della cella, il controllo 0.46.
+  const digitRatio = variant === "projection" ? 0.5 : 0.46;
   const boardStyle = {
     "--cell": `${cell}px`,
-    "--digit": `${Math.max(16, Math.round(cell * 0.46))}px`,
+    "--digit": `${Math.max(16, Math.round(cell * digitRatio))}px`,
   } as CSSProperties;
 
   return (

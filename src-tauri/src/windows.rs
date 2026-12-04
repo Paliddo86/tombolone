@@ -98,6 +98,25 @@ pub fn open_projection(app: &AppHandle) -> Result<ProjectionStatus, CommandError
     }
 }
 
+/// Stato corrente della proiezione, ricostruito dallo stato reale delle finestre/monitor.
+/// Serve alla proiezione per conoscere il proprio contesto all'avvio (l'evento broadcast al
+/// momento dell'apertura può arrivare prima che la webview sia in ascolto).
+pub fn projection_status(app: &AppHandle) -> Result<ProjectionStatus, CommandError> {
+    let window = app.get_webview_window(PROJECTION_LABEL);
+    let monitor = match &window {
+        Some(window) => window
+            .current_monitor()?
+            .and_then(|monitor| monitor.name().cloned()),
+        None => None,
+    };
+
+    Ok(ProjectionStatus {
+        open: window.is_some(),
+        monitor,
+        fallback: window.is_some() && is_single_screen(app),
+    })
+}
+
 /// Chiude la proiezione se esiste. Idempotente: nessun errore se la finestra non c'è.
 pub fn close_projection(app: &AppHandle) -> Result<ProjectionStatus, CommandError> {
     if let Some(window) = app.get_webview_window(PROJECTION_LABEL) {

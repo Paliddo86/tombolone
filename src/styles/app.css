@@ -3,6 +3,7 @@
 /* Design tokens (PLAN §6.5). */
 :root {
   --bg-projection: #0e1512;
+  --projection-header-bg: #0a110e;
   --surface: #18241f;
   --accent: #e8b33a;
   --accent-ink: #12160f;
@@ -128,6 +129,68 @@ button.cell:focus-visible {
 
 .board--projection .cell[data-drawn="true"]::after {
   color: var(--accent-ink);
+}
+
+/* Ultimo estratto in proiezione: anello luminoso, leggibile anche a distanza. */
+.board--projection .cell[data-last="true"] {
+  z-index: 1;
+  box-shadow:
+    inset 0 0 0 4px var(--accent-ink),
+    0 0 0 4px var(--accent),
+    0 0 36px 8px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* ---------- Proiezione: banda header e palcoscenico ---------- */
+
+.projection-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(12px, 2vw, 48px);
+  height: clamp(80px, 13vh, 240px);
+  padding: 0 clamp(16px, 2.6vw, 64px);
+  background: var(--projection-header-bg);
+  border-bottom: 2px solid var(--accent);
+}
+
+.projection-title {
+  overflow: hidden;
+  font-size: clamp(24px, 6.2vh, 120px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projection-logo-slot {
+  display: grid;
+  height: 70%;
+  max-width: 30vw;
+  place-items: center;
+}
+
+.projection-logo {
+  max-width: 30vw;
+  max-height: 100%;
+  object-fit: contain;
+  image-rendering: auto;
+}
+
+.projection-banner {
+  margin: 0;
+  padding: clamp(6px, 1vmin, 12px) clamp(16px, 2.6vw, 64px);
+  border-bottom: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--projection-bg));
+  color: var(--ink);
+  font-size: clamp(12px, 1.6vmin, 22px);
+  font-weight: 600;
+}
+
+.projection-stage {
+  min-height: 0;
+  overflow: hidden;
+  padding: clamp(8px, 1.4vmin, 36px);
 }
 
 /* ---------- Bottoni e campi ---------- */

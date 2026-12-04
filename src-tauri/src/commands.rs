@@ -156,6 +156,11 @@ pub fn cmd_set_settings(
 }
 
 #[tauri::command]
+pub fn cmd_get_projection_status(app: AppHandle) -> Result<ProjectionStatus, CommandError> {
+    windows::projection_status(&app)
+}
+
+#[tauri::command]
 pub fn cmd_open_projection(
     app: AppHandle,
     window: WebviewWindow,

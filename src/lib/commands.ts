@@ -43,6 +43,10 @@ export function setSettings(settings: Settings): Promise<Settings> {
   return invoke<Settings>("cmd_set_settings", { settings });
 }
 
+export function getProjectionStatus(): Promise<ProjectionStatus> {
+  return invoke<ProjectionStatus>("cmd_get_projection_status");
+}
+
 export function openProjection(): Promise<ProjectionStatus> {
   return invoke<ProjectionStatus>("cmd_open_projection");
 }

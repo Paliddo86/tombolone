@@ -27,6 +27,7 @@ pub fn run() {
             commands::cmd_reset,
             commands::cmd_get_settings,
             commands::cmd_set_settings,
+            commands::cmd_get_projection_status,
             commands::cmd_open_projection,
             commands::cmd_close_projection,
         ])
