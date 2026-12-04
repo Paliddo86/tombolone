@@ -9,6 +9,16 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(() => ({
   plugins: [react(), tailwindcss()],
 
+  build: {
+    rollupOptions: {
+      // Due entry separate: controllo e proiezione non condividono routing a runtime.
+      input: {
+        main: new URL("./index.html", import.meta.url).pathname,
+        projection: new URL("./projection.html", import.meta.url).pathname,
+      },
+    },
+  },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors

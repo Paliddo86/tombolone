@@ -1,0 +1,164 @@
+//! Ciclo di vita della finestra "projection": creazione, copertura del monitor, chiusura.
+
+use serde::Serialize;
+use tauri::{AppHandle, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+use crate::commands::CommandError;
+use crate::monitor::{choose_projection_monitor, MonitorInfo};
+
+pub const PROJECTION_LABEL: &str = "projection";
+/// Entry Vite della proiezione, relativa a `frontendDist`.
+pub const PROJECTION_ENTRY: &str = "projection.html";
+const PROJECTION_TITLE: &str = "Tombolone — Proiezione";
+const FALLBACK_WIDTH: f64 = 1280.0;
+const FALLBACK_HEIGHT: f64 = 720.0;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectionStatus {
+    pub open: bool,
+    pub monitor: Option<String>,
+    /// `true` quando era disponibile un solo schermo e la finestra non è a copertura totale.
+    pub fallback: bool,
+}
+
+/// Apre la proiezione. Idempotente: se la finestra esiste la riporta in primo piano.
+pub fn open_projection(app: &AppHandle) -> Result<ProjectionStatus, CommandError> {
+    if let Some(window) = app.get_webview_window(PROJECTION_LABEL) {
+        // Doppio click su "Apri proiezione": niente seconde finestre, solo focus.
+        window.show()?;
+        window.set_focus()?;
+        return Ok(ProjectionStatus {
+            open: true,
+            monitor: window
+                .current_monitor()?
+                .and_then(|monitor| monitor.name().cloned()),
+            fallback: is_single_screen(app),
+        });
+    }
+
+    match resolve_target_monitor(app)? {
+        Some(monitor) => {
+            let scale = monitor.scale_factor();
+            let position = monitor.position();
+            let size = monitor.size();
+
+            let window = WebviewWindowBuilder::new(
+                app,
+                PROJECTION_LABEL,
+                WebviewUrl::App(PROJECTION_ENTRY.into()),
+            )
+            .title(PROJECTION_TITLE)
+            .decorations(false)
+            .resizable(false)
+            .skip_taskbar(true)
+            // Il flash bianco si evita mostrando la finestra solo dopo il primo paint.
+            .visible(false)
+            // Il builder accetta unità LOGICHE: a DPI 125/150% la posizione fisica va divisa
+            // per lo scale factor, altrimenti la finestra sborda dal monitor.
+            .position(position.x as f64 / scale, position.y as f64 / scale)
+            .inner_size(size.width as f64 / scale, size.height as f64 / scale)
+            .build()?;
+
+            cover_monitor(&window, &monitor)?;
+            window.show()?;
+            window.set_focus()?;
+
+            Ok(ProjectionStatus {
+                open: true,
+                monitor: monitor.name().cloned(),
+                fallback: false,
+            })
+        }
+        None => {
+            // Fallback single-monitor: finestra normale, non fullscreen, così l'utente può
+            // spostarla/chiuderla. La UI di controllo riceve `fallback: true` e avvisa.
+            println!(
+                "[projection] nessun secondo monitor: fallback finestra {FALLBACK_WIDTH}x{FALLBACK_HEIGHT} centrata"
+            );
+            let window = WebviewWindowBuilder::new(
+                app,
+                PROJECTION_LABEL,
+                WebviewUrl::App(PROJECTION_ENTRY.into()),
+            )
+            .title(PROJECTION_TITLE)
+            .inner_size(FALLBACK_WIDTH, FALLBACK_HEIGHT)
+            .center()
+            .visible(false)
+            .build()?;
+
+            window.show()?;
+            window.set_focus()?;
+
+            Ok(ProjectionStatus {
+                open: true,
+                monitor: None,
+                fallback: true,
+            })
+        }
+    }
+}
+
+/// Chiude la proiezione se esiste. Idempotente: nessun errore se la finestra non c'è.
+pub fn close_projection(app: &AppHandle) -> Result<ProjectionStatus, CommandError> {
+    if let Some(window) = app.get_webview_window(PROJECTION_LABEL) {
+        window.close()?;
+    }
+    Ok(ProjectionStatus {
+        open: false,
+        monitor: None,
+        fallback: false,
+    })
+}
+
+fn resolve_target_monitor(app: &AppHandle) -> Result<Option<Monitor>, CommandError> {
+    let monitors = app.available_monitors()?;
+    let primary = app.primary_monitor()?;
+    let primary_name = primary.as_ref().and_then(|monitor| monitor.name().cloned());
+
+    let infos: Vec<MonitorInfo> = monitors
+        .iter()
+        .map(|monitor| MonitorInfo {
+            name: monitor.name().cloned(),
+            is_primary: is_same_monitor(primary.as_ref(), monitor),
+        })
+        .collect();
+
+    Ok(choose_projection_monitor(&infos, primary_name.as_deref())
+        .and_then(|index| monitors.get(index).cloned()))
+}
+
+fn is_same_monitor(primary: Option<&Monitor>, candidate: &Monitor) -> bool {
+    match primary {
+        Some(primary) => primary.position() == candidate.position() && primary.size() == candidate.size(),
+        None => false,
+    }
+}
+
+fn is_single_screen(app: &AppHandle) -> bool {
+    app.available_monitors()
+        .map(|monitors| monitors.len() < 2)
+        .unwrap_or(true)
+}
+
+/// Porta la finestra a copertura esatta del monitor scelto.
+fn cover_monitor(window: &WebviewWindow, monitor: &Monitor) -> Result<(), CommandError> {
+    let position = monitor.position();
+    let size = monitor.size();
+
+    // Coordinate fisiche: il rect logico calcolato dal builder può essere arrotondato a DPI > 100%.
+    window.set_position(PhysicalPosition::new(position.x, position.y))?;
+    window.set_size(PhysicalSize::new(size.width, size.height))?;
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        // Windows: fullscreen nativo con finestra borderless, nessuno Space da creare.
+        window.set_fullscreen(true)?;
+    }
+
+    // macOS: NIENTE `set_fullscreen`. Il fullscreen nativo crea un nuovo Space con animazione:
+    // sul proiettore si traduce in schermo nero di transizione e rischio di finire sullo Space
+    // sbagliato. Si usa quindi una finestra borderless che copre il rect del monitor.
+    // Limite noto: la menu bar resta disegnata sopra; l'alternativa documentata, se serve
+    // coprirla, è `set_simple_fullscreen(true)` (non crea uno Space).
+    Ok(())
+}

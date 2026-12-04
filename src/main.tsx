@@ -1,9 +1,11 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
+
+import { ControlScreen } from "./renderer/control/ControlScreen";
+import "./styles/app.css";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <App />
+    <ControlScreen />
   </React.StrictMode>,
 );
