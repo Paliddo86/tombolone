@@ -1,3 +1,4 @@
+import { mostRecent } from "../../shared/game";
 import { NumberBoard } from "../shared/NumberBoard";
 import { useGameState } from "../shared/useGameState";
 
@@ -42,7 +43,7 @@ export function ProjectionScreen() {
       </header>
 
       <main className="min-h-0 flex-1 px-4 pb-4">
-        <NumberBoard drawn={state.drawn} />
+        <NumberBoard drawn={state.drawn} lastDrawn={mostRecent(state.last6)} variant="projection" />
       </main>
     </div>
   );

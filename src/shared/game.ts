@@ -35,6 +35,11 @@ export function lastSix(drawn: readonly number[]): number[] {
   return drawn.slice(-HISTORY_LIMIT);
 }
 
+/** Ultimo numero estratto (quello più recente), `null` se la partita è vuota. */
+export function mostRecent(last6: readonly number[]): number | null {
+  return last6.length > 0 ? last6[last6.length - 1] : null;
+}
+
 /** `true` se l'evento è vecchio o duplicato rispetto alla revisione locale. */
 export function isStale(localRev: number, incomingRev: number): boolean {
   return incomingRev <= localRev;

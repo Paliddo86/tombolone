@@ -1,0 +1,252 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { useEffect, useRef, useState } from "react";
+
+import {
+  creditValue,
+  emailHref,
+  MAX_TITLE_LENGTH,
+  THEME_OPTIONS,
+  websiteHref,
+  type Settings,
+  type Theme,
+} from "../../shared/settings";
+
+const STACK_LABEL = "Tauri v2 + React";
+const LICENSE_LABEL = "Da definire";
+
+interface SettingsDrawerProps {
+  open: boolean;
+  settings: Settings;
+  appVersion: string;
+  saving: boolean;
+  onClose: () => void;
+  onSave: (next: Settings) => void;
+  onNotifyError: (message: string) => void;
+}
+
+/**
+ * Pannello impostazioni: titolo (salvataggio esplicito), tema (salvataggio immediato) e scheda
+ * Informazioni / Crediti in sola lettura (PLAN §6.4.1).
+ */
+export function SettingsDrawer({
+  open,
+  settings,
+  appVersion,
+  saving,
+  onClose,
+  onSave,
+  onNotifyError,
+}: SettingsDrawerProps) {
+  const [title, setTitle] = useState(settings.title);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setTitle(settings.title);
+    titleInputRef.current?.focus();
+  }, [open, settings.title]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const trimmedTitle = title.trim();
+  const titleChanged = trimmedTitle !== settings.title;
+  const titleTooLong = trimmedTitle.length > MAX_TITLE_LENGTH;
+
+  function submitTitle() {
+    if (saving || titleTooLong) return;
+    onSave({ ...settings, title: trimmedTitle });
+  }
+
+  function changeTheme(theme: Theme) {
+    if (saving || theme === settings.theme) return;
+    onSave({ ...settings, theme });
+  }
+
+  async function openCreditLink(href: string) {
+    try {
+      await openUrl(href);
+    } catch (error) {
+      onNotifyError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  return (
+    <div className="drawer-backdrop" role="presentation" onClick={onClose}>
+      <aside
+        className="drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-drawer-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="flex items-center gap-3 border-b border-[var(--control-border)] px-6 py-4">
+          <h2 id="settings-drawer-title" className="mr-auto text-lg font-extrabold">
+            Impostazioni
+          </h2>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Chiudi">
+            ✕
+          </button>
+        </header>
+
+        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+          <section>
+            <h3 className="section-title">Titolo della proiezione</h3>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                submitTitle();
+              }}
+            >
+              <label htmlFor="settings-title" className="sr-only">
+                Titolo
+              </label>
+              <input
+                id="settings-title"
+                ref={titleInputRef}
+                className="field-input w-full"
+                value={title}
+                maxLength={MAX_TITLE_LENGTH + 10}
+                disabled={saving}
+                onChange={(event) => setTitle(event.currentTarget.value)}
+              />
+              <div className="mt-2 flex items-center gap-3">
+                <span className="text-xs text-[var(--control-muted)]">
+                  {trimmedTitle.length} / {MAX_TITLE_LENGTH}
+                </span>
+                <button
+                  type="submit"
+                  className="btn btn-primary ml-auto"
+                  disabled={saving || !titleChanged || titleTooLong}
+                >
+                  Salva titolo
+                </button>
+              </div>
+              {titleTooLong && (
+                <p className="mt-2 text-sm font-semibold text-[var(--danger)]" role="alert">
+                  Il titolo supera {MAX_TITLE_LENGTH} caratteri: accorcialo per salvare.
+                </p>
+              )}
+            </form>
+          </section>
+
+          <section>
+            <h3 className="section-title">Tema proiezione</h3>
+            <div className="flex flex-col gap-2">
+              {THEME_OPTIONS.map((option) => (
+                <label
+                  key={option.value}
+                  className="theme-option"
+                  data-selected={settings.theme === option.value}
+                >
+                  <input
+                    type="radio"
+                    name="theme"
+                    className="mt-1 accent-[var(--brand)]"
+                    value={option.value}
+                    checked={settings.theme === option.value}
+                    disabled={saving}
+                    onChange={() => changeTheme(option.value)}
+                  />
+                  <span>
+                    <span className="block font-semibold">{option.label}</span>
+                    <span className="block text-xs text-[var(--control-muted)]">
+                      {option.hint}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </section>
+
+          <section aria-labelledby="credits-title">
+            <h3 id="credits-title" className="section-title">
+              Informazioni / Crediti
+            </h3>
+            <div className="rounded-[14px] border border-[var(--control-border)] bg-[var(--control-panel)]">
+              <div className="flex items-center gap-3 border-b border-[var(--control-border)] px-4 py-3">
+                <span className="grid h-10 w-10 place-items-center rounded-[10px] bg-[var(--brand)] text-lg font-extrabold text-[var(--ink)]">
+                  T
+                </span>
+                <div>
+                  <p className="font-extrabold">Tombolone</p>
+                  <p className="text-xs text-[var(--control-muted)]">Tabellone tombola offline</p>
+                </div>
+              </div>
+              <dl className="divide-y divide-[var(--control-border)] text-sm">
+                <CreditRow label="Sviluppatore" value={creditValue(settings.author.name)} />
+                <CreditRow
+                  label="Email"
+                  value={creditValue(settings.author.email)}
+                  href={emailHref(settings.author.email)}
+                  onOpen={openCreditLink}
+                />
+                <CreditRow
+                  label="Sito / GitHub"
+                  value={creditValue(settings.author.website)}
+                  href={websiteHref(settings.author.website)}
+                  onOpen={openCreditLink}
+                />
+                <CreditRow label="Città" value={creditValue(settings.author.location)} />
+                <CreditRow
+                  label="Copyright"
+                  value={`© ${settings.author.year} ${creditValue(settings.author.name)}`}
+                />
+                <CreditRow label="Versione" value={appVersion} />
+                <CreditRow label="Stack" value={STACK_LABEL} />
+                <CreditRow label="Licenza" value={LICENSE_LABEL} />
+              </dl>
+            </div>
+            <p className="mt-2 text-xs text-[var(--control-muted)]">
+              I dati autore non sono modificabili dall&apos;app: arrivano dal file di configurazione.
+            </p>
+          </section>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+interface CreditRowProps {
+  label: string;
+  value: string;
+  href?: string | null;
+  onOpen?: (href: string) => void;
+}
+
+function CreditRow({ label, value, href, onOpen }: CreditRowProps) {
+  return (
+    <div className="flex items-baseline gap-3 px-4 py-2.5">
+      <dt className="w-32 shrink-0 text-xs font-semibold tracking-wide text-[var(--control-muted)] uppercase">
+        {label}
+      </dt>
+      <dd className="min-w-0 font-medium break-words">
+        {href && onOpen ? (
+          <button
+            type="button"
+            className="credit-link"
+            onClick={() => onOpen(href)}
+            title={href}
+          >
+            {value}
+          </button>
+        ) : (
+          value
+        )}
+      </dd>
+    </div>
+  );
+}

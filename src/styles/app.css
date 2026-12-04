@@ -7,9 +7,15 @@
   --accent: #e8b33a;
   --accent-ink: #12160f;
   --brand: #0e6b46;
+  --brand-ink: #0a5136;
   --danger: #c0392b;
   --ink: #f7f3e8;
   --control-bg: #faf7f0;
+  --control-panel: #ffffff;
+  --control-ink: #18241f;
+  --control-muted: #5c6b61;
+  --control-border: #e4decd;
+  --control-hover: #f1ecdd;
   --radius: 14px;
 }
 
@@ -23,9 +29,13 @@ body,
 /* Nessuno scroll: le due finestre vivono dentro il viewport (PLAN §5.8). */
 body {
   overflow: hidden;
-  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family:
+    Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
+
+/* ---------- Tabellone ---------- */
 
 .board {
   display: grid;
@@ -35,18 +45,18 @@ body {
 
 .cell {
   /* `aspect-ratio` è la guardia: la dimensione vera arriva da `--cell` calcolata in px. */
+  position: relative;
   aspect-ratio: 1;
   display: grid;
   place-items: center;
   overflow: hidden;
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--ink);
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: #fffdf8;
+  color: var(--control-ink);
   font: inherit;
   font-weight: 800;
-  font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 
@@ -54,36 +64,94 @@ body {
   font-size: var(--digit);
 }
 
-/* Estratto: riempimento accent + bordo interno scuro, così lo stato non è affidato al solo colore. */
-.cell[data-drawn="true"] {
-  background: var(--accent);
-  color: var(--accent-ink);
-  box-shadow: inset 0 0 0 3px var(--accent-ink);
+/* Estratto: riempimento + bordo spesso + spunta + trama. Mai il solo colore. */
+.board--control .cell[data-drawn="true"] {
+  background-color: var(--brand);
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgb(255 255 255 / 7%) 0 6px,
+    transparent 6px 12px
+  );
+  border-color: var(--brand-ink);
+  box-shadow: inset 0 0 0 3px var(--brand-ink);
+  color: var(--ink);
+}
+
+.cell[data-drawn="true"]::after {
+  content: "✓";
+  position: absolute;
+  top: 2px;
+  right: 5px;
+  font-size: calc(var(--digit) * 0.4);
+  line-height: 1;
+  color: var(--accent);
+}
+
+/* Ultimo estratto: anello esterno, visibile anche in scala di grigi. */
+.cell[data-last="true"] {
+  z-index: 1;
+  box-shadow:
+    inset 0 0 0 3px var(--brand-ink),
+    0 0 0 3px var(--accent);
 }
 
 button.cell {
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 
 button.cell:hover:not([data-drawn="true"]) {
-  background: color-mix(in srgb, var(--surface) 78%, var(--accent));
+  background: var(--control-hover);
+  border-color: #c9c1aa;
 }
 
 button.cell:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: 3px solid var(--brand);
   outline-offset: -3px;
 }
+
+/* Variante proiezione: superficie scura, cifre chiare (Fase 4 rifinisce i temi). */
+.board--projection .cell {
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--ink) 18%, transparent);
+  color: var(--ink);
+}
+
+.board--projection .cell[data-drawn="true"] {
+  background: var(--accent);
+  border-color: var(--accent-ink);
+  box-shadow: inset 0 0 0 3px var(--accent-ink);
+  color: var(--accent-ink);
+}
+
+.board--projection .cell[data-drawn="true"]::after {
+  color: var(--accent-ink);
+}
+
+/* ---------- Bottoni e campi ---------- */
 
 .btn {
   display: inline-flex;
   min-height: 56px;
   align-items: center;
-  padding: 0 26px;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 24px;
   border: 1px solid transparent;
   border-radius: var(--radius);
   font-size: 17px;
   font-weight: 700;
   cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    transform 80ms ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .btn:disabled {
@@ -91,8 +159,11 @@ button.cell:focus-visible {
   opacity: 0.45;
 }
 
-.btn:focus-visible {
-  outline: 3px solid var(--accent);
+.btn:focus-visible,
+.icon-button:focus-visible,
+.credit-link:focus-visible,
+.field-input:focus-visible {
+  outline: 3px solid var(--brand);
   outline-offset: 2px;
 }
 
@@ -101,14 +172,194 @@ button.cell:focus-visible {
   color: var(--ink);
 }
 
+.btn-primary:hover:not(:disabled) {
+  background: var(--brand-ink);
+}
+
 .btn-secondary {
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--control-panel);
+  border-color: var(--control-border);
+  color: var(--control-ink);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--control-hover);
 }
 
 .btn-danger {
   background: var(--danger);
   color: var(--ink);
+}
+
+.btn-ghost {
+  min-height: 44px;
+  padding: 0 16px;
+  border-color: var(--control-border);
+  background: var(--control-panel);
+  font-size: 15px;
+  color: var(--control-ink);
+}
+
+.btn-ghost:hover {
+  background: var(--control-hover);
+}
+
+.field-input {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--control-border);
+  border-radius: 12px;
+  background: var(--control-panel);
+  color: var(--control-ink);
+  font: inherit;
+  font-weight: 700;
+}
+
+.field-input::placeholder {
+  color: var(--control-muted);
+  font-weight: 500;
+}
+
+.icon-button {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--control-panel);
+  cursor: pointer;
+  font-size: 16px;
+}
+
+.icon-button:hover {
+  background: var(--control-hover);
+}
+
+/* ---------- Ultimi 6 ---------- */
+
+.last-six-slot {
+  display: grid;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 2px dashed var(--control-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--control-muted);
+}
+
+.last-six-slot[data-filled="true"] {
+  border-style: solid;
+  background: #fffdf8;
+  color: var(--control-ink);
+}
+
+.last-six-slot[data-last="true"] {
+  border-color: var(--brand);
+  background: var(--brand);
+  box-shadow: 0 0 0 3px var(--accent);
+  color: var(--ink);
+}
+
+.last-six-value {
+  font-size: clamp(20px, 1.7vw, 28px);
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* ---------- Toast ---------- */
+
+.toast {
+  border-radius: 12px;
+  padding: 12px 16px;
+  box-shadow: 0 10px 24px rgb(16 24 20 / 18%);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.toast--error {
+  background: var(--danger);
+}
+
+/* ---------- Dialog di conferma ---------- */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgb(14 21 18 / 55%);
+  padding: 24px;
+}
+
+.dialog {
+  width: min(460px, 100%);
+  border-radius: 18px;
+  background: var(--control-panel);
+  color: var(--control-ink);
+  padding: 24px;
+  box-shadow: 0 24px 60px rgb(14 21 18 / 35%);
+}
+
+/* ---------- Drawer impostazioni ---------- */
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  justify-content: flex-end;
+  background: rgb(14 21 18 / 45%);
+}
+
+.drawer {
+  display: flex;
+  width: min(460px, 100%);
+  height: 100%;
+  flex-direction: column;
+  border-left: 1px solid var(--control-border);
+  background: var(--control-bg);
+  color: var(--control-ink);
+}
+
+.section-title {
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--control-muted);
+}
+
+.theme-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--control-border);
+  border-radius: 12px;
+  background: var(--control-panel);
+  cursor: pointer;
+}
+
+.theme-option[data-selected="true"] {
+  border-color: var(--brand);
+  box-shadow: inset 0 0 0 2px var(--brand);
+}
+
+.credit-link {
+  color: var(--brand);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-size: inherit;
 }
 
 @media (prefers-reduced-motion: reduce) {

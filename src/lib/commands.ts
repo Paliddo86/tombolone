@@ -1,12 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { GameSnapshot } from "../shared/game";
+import type { Settings } from "../shared/settings";
 
 /** Errore serializzato dal backend con il tag `kind`. */
 export type CommandError =
   | { kind: "out_of_range"; n: number }
   | { kind: "already_drawn"; n: number }
   | { kind: "forbidden"; message: string }
+  | { kind: "invalid_settings"; message: string }
   | { kind: "window"; message: string }
   | { kind: "internal"; message: string };
 
@@ -33,6 +35,14 @@ export function reset(): Promise<GameSnapshot> {
   return invoke<GameSnapshot>("cmd_reset");
 }
 
+export function getSettings(): Promise<Settings> {
+  return invoke<Settings>("cmd_get_settings");
+}
+
+export function setSettings(settings: Settings): Promise<Settings> {
+  return invoke<Settings>("cmd_set_settings", { settings });
+}
+
 export function openProjection(): Promise<ProjectionStatus> {
   return invoke<ProjectionStatus>("cmd_open_projection");
 }
@@ -51,6 +61,7 @@ export function commandErrorMessage(error: unknown): string {
       case "out_of_range":
         return `Il numero ${typed.n} non è valido (1–90)`;
       case "forbidden":
+      case "invalid_settings":
       case "window":
       case "internal":
         return typed.message;

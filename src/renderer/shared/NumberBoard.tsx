@@ -7,20 +7,30 @@ import {
   isDrawn,
 } from "../../shared/game";
 
+export type BoardVariant = "control" | "projection";
+
 interface NumberBoardProps {
   drawn: readonly number[];
+  /** Ultimo numero estratto: riceve un anello di evidenziazione. */
+  lastDrawn?: number | null;
   /** Se presente la cella diventa un bottone; assente = tabellone di sola lettura. */
   onSelect?: (n: number) => void;
+  variant?: BoardVariant;
 }
 
 /**
  * Tabellone 10 × 9 con celle quadrate.
  *
- * La cella è calcolata in px da `ResizeObserver` (formula di PLAN §6.1): `floor(min(w/10, h/9))`.
- * Così le celle restano quadrate e il tabellone non produce mai scroll, invece di affidarsi a
- * `vh`/`aspect-ratio` che divergono tra WebKit e WebView2.
+ * La cella è calcolata in px da `ResizeObserver`: `floor(min(w/10, h/9))`. Così le celle restano
+ * quadrate e il tabellone non produce mai scroll, invece di affidarsi a `vh`/`aspect-ratio` che
+ * divergono tra WebKit e WebView2.
  */
-export function NumberBoard({ drawn, onSelect }: NumberBoardProps) {
+export function NumberBoard({
+  drawn,
+  lastDrawn = null,
+  onSelect,
+  variant = "control",
+}: NumberBoardProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [cell, setCell] = useState(0);
 
@@ -42,7 +52,7 @@ export function NumberBoard({ drawn, onSelect }: NumberBoardProps) {
 
   const boardStyle = {
     "--cell": `${cell}px`,
-    "--digit": `${Math.round(cell * 0.46)}px`,
+    "--digit": `${Math.max(16, Math.round(cell * 0.46))}px`,
   } as CSSProperties;
 
   return (
@@ -51,10 +61,19 @@ export function NumberBoard({ drawn, onSelect }: NumberBoardProps) {
       className="grid h-full w-full place-items-center overflow-hidden"
     >
       {cell > 0 ? (
-        <div className="board" style={boardStyle}>
+        <div className={`board board--${variant}`} style={boardStyle}>
           {BOARD_NUMBERS.map((n) => {
             const cellIsDrawn = isDrawn(drawn, n);
-            const label = cellIsDrawn ? `${n}, estratto` : `${n}`;
+            const cellIsLast = cellIsDrawn && lastDrawn === n;
+            const label = cellIsDrawn
+              ? cellIsLast
+                ? `${n}, ultimo estratto`
+                : `${n}, estratto`
+              : `${n}`;
+            const stateAttributes = {
+              "data-drawn": cellIsDrawn,
+              "data-last": cellIsLast,
+            };
 
             if (onSelect) {
               return (
@@ -62,7 +81,7 @@ export function NumberBoard({ drawn, onSelect }: NumberBoardProps) {
                   key={n}
                   type="button"
                   className="cell"
-                  data-drawn={cellIsDrawn}
+                  {...stateAttributes}
                   aria-pressed={cellIsDrawn}
                   aria-label={label}
                   onClick={() => onSelect(n)}
@@ -73,7 +92,7 @@ export function NumberBoard({ drawn, onSelect }: NumberBoardProps) {
             }
 
             return (
-              <div key={n} className="cell" data-drawn={cellIsDrawn} aria-label={label}>
+              <div key={n} className="cell" {...stateAttributes} aria-label={label}>
                 <span>{n}</span>
               </div>
             );
