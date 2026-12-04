@@ -205,7 +205,12 @@ button.cell:focus-visible {
   outline-offset: -3px;
 }
 
-/* ---------- Proiezione: banda header e palcoscenico ---------- */
+/* ---------- Proiezione: radice, banda header e palcoscenico ---------- */
+
+.projection-root {
+  background: var(--projection-bg);
+  color: var(--text);
+}
 
 .projection-header {
   display: grid;
@@ -419,6 +424,21 @@ button.cell:focus-visible {
 
 .toast--error {
   background: var(--danger);
+}
+
+.toast-dismiss {
+  flex-shrink: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+  opacity: 0.8;
+  cursor: pointer;
+}
+
+.toast-dismiss:hover {
+  opacity: 1;
 }
 
 /* ---------- Dialog di conferma ---------- */

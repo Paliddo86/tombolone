@@ -240,31 +240,59 @@ pub fn cmd_close_projection(
 ) -> Result<ProjectionStatus, CommandError> {
     require_control_window(&window)?;
 
-    let status = windows::close_projection(&app)?;
-    emit_projection_status(&app, &status);
-    Ok(status)
+    // Nessun emit qui: la finestra emette `projection:status {open:false}` alla chiusura
+    // (`CloseRequested`/`Destroyed`), evitando il doppio evento.
+    windows::close_projection(&app)
 }
 
 /// Normalizza il logo scelto e aggiorna `settings.logo_path` (logica dietro `cmd_set_logo`).
+///
+/// Ordine: si salvano le impostazioni **dopo** aver scritto il file, ma se la persistenza fallisce
+/// il file viene riportato allo stato precedente: niente logo nuovo con `logo_path` vecchio (o
+/// viceversa) e nessun file orfano a runtime.
 fn apply_logo(
     logo: &LogoStore,
     settings: &SettingsStore,
     source: &Path,
 ) -> Result<Settings, CommandError> {
+    let previous = logo.snapshot()?;
     let stored = logo.import(source)?;
 
     let mut candidate = settings.get()?;
     candidate.logo_path = Some(stored);
-    Ok(settings.replace(candidate)?)
+    match settings.replace(candidate) {
+        Ok(saved) => Ok(saved),
+        Err(error) => {
+            if let Err(rollback) = logo.restore(previous) {
+                eprintln!(
+                    "[logo] rollback del file dopo il fallimento delle impostazioni: {rollback}"
+                );
+            }
+            Err(error.into())
+        }
+    }
 }
 
 /// Rimuove il logo normalizzato e azzera `settings.logo_path` (logica dietro `cmd_clear_logo`).
+///
+/// Stesso principio: se le impostazioni non si salvano, il file rimosso viene ripristinato.
 fn apply_clear_logo(logo: &LogoStore, settings: &SettingsStore) -> Result<Settings, CommandError> {
+    let previous = logo.snapshot()?;
     logo.clear()?;
 
     let mut candidate = settings.get()?;
     candidate.logo_path = None;
-    Ok(settings.replace(candidate)?)
+    match settings.replace(candidate) {
+        Ok(saved) => Ok(saved),
+        Err(error) => {
+            if let Err(rollback) = logo.restore(previous) {
+                eprintln!(
+                    "[logo] rollback del file dopo il fallimento delle impostazioni: {rollback}"
+                );
+            }
+            Err(error.into())
+        }
+    }
 }
 
 fn require_control_window(window: &WebviewWindow) -> Result<(), CommandError> {
@@ -361,6 +389,27 @@ mod tests {
         assert_eq!(cleared.logo_path, None);
         assert_eq!(settings.get().expect("stato").logo_path, None);
         assert!(!stored.exists(), "file logo cancellato");
+        assert_eq!(logo.data_url().expect("lettura"), None);
+        fs::remove_dir_all(directory).expect("cleanup");
+    }
+
+    #[test]
+    fn set_logo_rolls_back_the_file_when_settings_cannot_be_persisted() {
+        let directory = test_dir("logo-rollback");
+        // `settings.json` è una directory: la persistenza fallisce dopo la scrittura del logo.
+        fs::create_dir(directory.join(SETTINGS_FILE)).expect("directory al posto del file");
+        let settings = SettingsStore::load(directory.join(SETTINGS_FILE));
+        let logo = LogoStore::new(&directory);
+        let source = directory.join("scelto.png");
+        write_png(&source, 32, 32);
+
+        let error = apply_logo(&logo, &settings, &source).expect_err("persistenza fallita");
+
+        assert!(matches!(error, CommandError::Internal { .. }));
+        assert!(
+            !directory.join(crate::logo::LOGO_FILE).exists(),
+            "il logo importato deve essere rimosso dal rollback"
+        );
         assert_eq!(logo.data_url().expect("lettura"), None);
         fs::remove_dir_all(directory).expect("cleanup");
     }

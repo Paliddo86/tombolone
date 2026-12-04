@@ -52,10 +52,7 @@ export function ProjectionScreen() {
   }, []);
 
   return (
-    <div
-      className="grid h-full grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden"
-      style={{ background: "var(--projection-bg)", color: "var(--text)" }}
-    >
+    <div className="projection-root grid h-full grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden">
       <ProjectionHeader title={settings.title} logoSrc={logoSrc} />
 
       {status?.fallback ? (

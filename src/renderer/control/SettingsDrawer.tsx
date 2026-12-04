@@ -56,10 +56,12 @@ export function SettingsDrawer({
   const titleInputRef = useRef<HTMLInputElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
 
+  // Solo sincronizzazione del campo: il focus iniziale e il ripristino sono del focus trap.
+  // Focalizzare qui (prima dell'effetto del trap) faceva registrare al trap il campo titolo come
+  // "elemento precedente", perdendo il ritorno del focus sul bottone che aveva aperto il drawer.
   useEffect(() => {
     if (!open) return;
     setTitle(settings.title);
-    titleInputRef.current?.focus();
   }, [open, settings.title]);
 
   useFocusTrap({ open, containerRef: drawerRef, initialFocusRef: titleInputRef, onEscape: onClose });

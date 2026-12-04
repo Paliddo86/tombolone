@@ -6,6 +6,7 @@ import {
   clearLogo,
   closeProjection,
   commandErrorMessage,
+  getProjectionStatus,
   draw,
   openProjection,
   reset,
@@ -14,7 +15,7 @@ import {
   undo,
   type ProjectionStatus,
 } from "../../lib/commands";
-import { listenProjectionStatus } from "../../lib/events";
+import { listenPersistError, listenProjectionStatus } from "../../lib/events";
 import { mostRecent, type GameSnapshot } from "../../shared/game";
 import type { Settings } from "../../shared/settings";
 import { NumberBoard } from "../shared/NumberBoard";
@@ -46,20 +47,56 @@ export function ControlScreen() {
 
   useEffect(() => {
     let disposed = false;
-    let stop: (() => void) | undefined;
+    let unlisten: (() => void) | undefined;
 
-    void listenProjectionStatus((status) => {
+    async function start() {
+      // Listener prima del getter: nessun cambio di stato perso nel buco di avvio.
+      unlisten = await listenProjectionStatus((status) => {
+        if (!disposed) setProjection(status);
+      });
+      if (disposed) {
+        unlisten();
+        return;
+      }
+
+      // Dopo un reload della webview la proiezione può essere già aperta: lo stato va riletto,
+      // altrimenti il footer direbbe "chiusa" e mancherebbe "Chiudi proiezione".
+      const status = await getProjectionStatus();
       if (!disposed) setProjection(status);
-    }).then((unlisten) => {
-      if (disposed) unlisten();
-      else stop = unlisten;
+    }
+
+    void start().catch((error: unknown) => {
+      console.error("sottoscrizione projection:status/get_projection_status fallita", error);
     });
 
     return () => {
       disposed = true;
-      stop?.();
+      unlisten?.();
     };
   }, []);
+
+  // Errore di persistenza: toast persistente e deduplicato (il backend emette una volta per
+  // messaggio distinto).
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+
+    void listenPersistError((message) => {
+      if (!disposed) {
+        pushToast(message || "Impossibile salvare la partita su disco", "error", {
+          sticky: true,
+        });
+      }
+    }).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    });
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [pushToast]);
 
   const mutate = useCallback(
     async (action: () => Promise<GameSnapshot>, successMessage?: string) => {

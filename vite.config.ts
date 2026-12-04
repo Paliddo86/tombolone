@@ -20,8 +20,9 @@ export default defineConfig(() => ({
   },
 
   test: {
+    // Default node: i componenti React dichiarano `// @vitest-environment jsdom` in testa.
     environment: "node",
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}"],
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

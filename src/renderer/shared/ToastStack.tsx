@@ -26,17 +26,27 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
 
 function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number) => void }) {
   useEffect(() => {
+    // I toast sticky (es. errore di persistenza) restano finché l'utente non li chiude.
+    if (toast.sticky) return;
     const timer = window.setTimeout(() => onDismiss(toast.id), TOAST_DURATION_MS);
     return () => window.clearTimeout(timer);
-  }, [toast.id, onDismiss]);
+  }, [toast.id, toast.sticky, onDismiss]);
 
   return (
     <div
-      className={`toast toast--${toast.tone} pointer-events-auto`}
+      className={`toast toast--${toast.tone} pointer-events-auto flex items-start gap-3`}
       role="status"
       aria-live="polite"
     >
-      {toast.message}
+      <span className="flex-1">{toast.message}</span>
+      <button
+        type="button"
+        className="toast-dismiss"
+        aria-label="Chiudi notifica"
+        onClick={() => onDismiss(toast.id)}
+      >
+        ✕
+      </button>
     </div>
   );
 }

@@ -67,6 +67,18 @@ enum LogoCache {
     Ready(String),
 }
 
+/// Decide se rimuovere un `logo.png` non referenziato.
+///
+/// Solo quando le impostazioni sono note (file letto correttamente) o non esiste alcun file di
+/// impostazioni: con `settings.json` illeggibile il logo potrebbe essere ancora referenziato.
+pub fn should_remove_orphan(
+    loaded_from_disk: bool,
+    settings_exists: bool,
+    has_logo: bool,
+) -> bool {
+    !has_logo && (loaded_from_disk || !settings_exists)
+}
+
 /// Logo normalizzato su disco (`logo.png`) + cache in memoria della data URL.
 pub struct LogoStore {
     path: PathBuf,
@@ -111,6 +123,46 @@ impl LogoStore {
                 return Err(LogoError::Persist {
                     message: format!("{}: {error}", self.path.display()),
                 });
+            }
+        }
+        self.invalidate();
+        Ok(())
+    }
+
+    /// Byte del logo corrente, per ripristinarlo se un passo successivo fallisce.
+    pub fn snapshot(&self) -> Result<Option<Vec<u8>>, LogoError> {
+        match fs::read(&self.path) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(LogoError::Persist {
+                message: format!("{}: {error}", self.path.display()),
+            }),
+        }
+    }
+
+    /// Riporta il file allo stato di `snapshot` (`None` = il logo non c'era): rollback best-effort.
+    pub fn restore(&self, previous: Option<Vec<u8>>) -> Result<(), LogoError> {
+        match previous {
+            Some(bytes) => {
+                if let Some(directory) = self.path.parent()
+                    && let Err(error) = fs::create_dir_all(directory)
+                {
+                    return Err(LogoError::Persist {
+                        message: format!("{}: {error}", directory.display()),
+                    });
+                }
+                write_atomic(&self.path, &bytes).map_err(|error| LogoError::Persist {
+                    message: format!("{}: {error}", self.path.display()),
+                })?;
+            }
+            None => {
+                if let Err(error) = fs::remove_file(&self.path)
+                    && error.kind() != std::io::ErrorKind::NotFound
+                {
+                    return Err(LogoError::Persist {
+                        message: format!("{}: {error}", self.path.display()),
+                    });
+                }
             }
         }
         self.invalidate();
@@ -380,6 +432,36 @@ mod tests {
         let error = store.import(&source).expect_err("directory rifiutata");
 
         assert!(matches!(error, LogoError::NotAFile { .. }));
+        fs::remove_dir_all(directory).expect("cleanup");
+    }
+
+    #[test]
+    fn orphan_removal_requires_known_settings() {
+        // Impostazioni lette e senza logo → orfano da rimuovere.
+        assert!(should_remove_orphan(true, true, false));
+        // Nessun file di impostazioni → il logo non è referenziabile.
+        assert!(should_remove_orphan(false, false, false));
+        // Impostazioni illeggibili: non si tocca nulla.
+        assert!(!should_remove_orphan(false, true, false));
+        // Logo referenziato: mai orfano.
+        assert!(!should_remove_orphan(true, true, true));
+        assert!(!should_remove_orphan(false, false, true));
+    }
+
+    #[test]
+    fn restore_brings_back_previous_bytes() {
+        let directory = test_dir("restore");
+        let store = LogoStore::new(&directory);
+        let previous = store.snapshot().expect("snapshot iniziale");
+        assert_eq!(previous, None);
+
+        store
+            .restore(Some(b"contenuto precedente".to_vec()))
+            .expect("ripristino");
+        assert_eq!(fs::read(&store.path).expect("file"), b"contenuto precedente");
+
+        store.restore(None).expect("rimozione");
+        assert!(!store.path.exists());
         fs::remove_dir_all(directory).expect("cleanup");
     }
 

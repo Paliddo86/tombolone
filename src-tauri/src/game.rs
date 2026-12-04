@@ -12,6 +12,9 @@ pub const MAX_NUMBER: u8 = 90;
 pub const TOTAL_NUMBERS: u8 = MAX_NUMBER;
 /// Quanti ultimi estratti viaggiano verso la UI (proiezione e storico del controllo).
 pub const HISTORY_LIMIT: usize = 6;
+/// Oltre questo valore `rev` è considerata manomessa: saturare fino a `u64::MAX` congelerebbe la
+/// UI (il renderer scarta ogni evento con `rev <= revLocale`).
+const MAX_RESTORED_REV: u64 = u64::MAX / 2;
 
 /// Errore di gioco tipizzato: il confine IPC è input non fidato.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -114,7 +117,8 @@ impl GameState {
             self.history.pop_front();
         }
         self.history.push_back(n);
-        self.rev += 1;
+        // saturating: mai wrap a 0, che renderebbe ogni evento "vecchio" per il renderer.
+        self.rev = self.rev.saturating_add(1);
         Ok(())
     }
 
@@ -127,7 +131,7 @@ impl GameState {
             return false;
         }
         self.rebuild_history();
-        self.rev += 1;
+        self.rev = self.rev.saturating_add(1);
         true
     }
 
@@ -135,13 +139,17 @@ impl GameState {
     pub fn reset(&mut self) {
         self.drawn.clear();
         self.history.clear();
-        self.rev += 1;
+        self.rev = self.rev.saturating_add(1);
     }
 
     /// Ricostruisce lo stato da `state.json`. `None` se i numeri non rispettano gli invarianti
     /// (fuori range o duplicati): il chiamante ricade sul backup o sui default.
     pub fn from_saved(saved: &SavedGame) -> Option<Self> {
         if saved.drawn.len() > TOTAL_NUMBERS as usize {
+            return None;
+        }
+        // `rev` incoerente (più bassa delle estrazioni) o assurda (manomessa): file non valido.
+        if saved.rev < saved.drawn.len() as u64 || saved.rev >= MAX_RESTORED_REV {
             return None;
         }
 
@@ -347,6 +355,39 @@ mod tests {
             rev: 2,
         };
         assert!(GameState::from_saved(&saved).is_none());
+    }
+
+    #[test]
+    fn saved_game_with_rev_lower_than_draws_is_rejected() {
+        let saved = SavedGame {
+            drawn: vec![3, 8, 17],
+            rev: 2,
+        };
+        assert!(GameState::from_saved(&saved).is_none(), "rev < estrazioni");
+    }
+
+    #[test]
+    fn saved_game_with_absurd_rev_is_rejected() {
+        for rev in [MAX_RESTORED_REV, MAX_RESTORED_REV + 1, u64::MAX] {
+            let saved = SavedGame {
+                drawn: vec![1],
+                rev,
+            };
+            assert!(
+                GameState::from_saved(&saved).is_none(),
+                "rev {rev} deve essere rifiutata"
+            );
+        }
+    }
+
+    #[test]
+    fn rev_saturation_never_wraps_to_zero() {
+        let mut state = GameState::new();
+        state.rev = u64::MAX;
+        state.draw(1).expect("estrazione valida");
+        assert_eq!(state.rev, u64::MAX, "niente wrap a 0");
+        state.reset();
+        assert_eq!(state.rev, u64::MAX);
     }
 
     #[test]

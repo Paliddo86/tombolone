@@ -44,7 +44,18 @@ jobs:
           workspaces: "./src-tauri -> target"
 
       - run: npm ci
-      - run: npm run build
+
+      - name: Frontend unit tests
+        run: npm run test:run
+
+      - name: Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Rust lint (clippy)
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Frontend build
+        run: npm run build
 
       # Firma/notarizzazione: opzionale. Le build non firmate funzionano e non richiedono secret.
       # macOS: impostare APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,

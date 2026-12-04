@@ -3,6 +3,30 @@ import { useEffect, useRef, type RefObject } from "react";
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/**
+ * Elementi raggiungibili con Tab, con i gruppi di radio contati una volta sola (come fanno i
+ * browser: un radio group è un solo tab stop). Senza questo, il "ultimo elemento" calcolato
+ * sarebbe l'ultimo radio del gruppo e il Tab uscirebbe dal dialog.
+ */
+function focusableStops(container: HTMLElement): HTMLElement[] {
+  const items = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE));
+
+  const radioStops = new Map<string, HTMLElement>();
+  for (const element of items) {
+    if (element instanceof HTMLInputElement && element.type === "radio" && element.name) {
+      const current = radioStops.get(element.name);
+      if (!current || element.checked) radioStops.set(element.name, element);
+    }
+  }
+
+  return items.filter((element) => {
+    if (element instanceof HTMLInputElement && element.type === "radio" && element.name) {
+      return radioStops.get(element.name) === element;
+    }
+    return true;
+  });
+}
+
 interface FocusTrapOptions {
   open: boolean;
   /** Contenitore dell'overlay: il Tab non esce da qui. */
@@ -16,6 +40,9 @@ interface FocusTrapOptions {
  * Focus trap minimo per gli overlay modali (dialog di reset e drawer impostazioni):
  * focus iniziale, Tab/Shift+Tab ciclici dentro il contenitore, Esc per chiudere e ripristino del
  * focus sull'elemento che aveva aperto l'overlay.
+ *
+ * Il ripristino usa l'elemento attivo al momento dell'apertura: chi apre l'overlay non deve
+ * spostare il focus prima di questo effetto, altrimenti verrebbe "ripristinato" un elemento interno.
  */
 export function useFocusTrap({ open, containerRef, initialFocusRef, onEscape }: FocusTrapOptions) {
   const escapeHandler = useRef(onEscape);
@@ -37,17 +64,28 @@ export function useFocusTrap({ open, containerRef, initialFocusRef, onEscape }: 
       }
       if (event.key !== "Tab") return;
 
-      const focusable = containerRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE);
-      if (!focusable || focusable.length === 0) return;
+      const currentContainer = containerRef.current;
+      if (!currentContainer) return;
 
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
+      const stops = focusableStops(currentContainer);
+      if (stops.length === 0) return;
+
+      const first = stops[0];
+      const last = stops[stops.length - 1];
       const active = document.activeElement;
+      const isFirst = active === first || active === currentContainer;
+      // Il focus può essere su un radio non rappresentativo del gruppo: vale come "ultimo".
+      const isLast =
+        active === last ||
+        (active instanceof HTMLInputElement &&
+          active.type === "radio" &&
+          last instanceof HTMLInputElement &&
+          active.name === last.name);
 
-      if (event.shiftKey && (active === first || active === container)) {
+      if (event.shiftKey && isFirst) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && active === last) {
+      } else if (!event.shiftKey && isLast) {
         event.preventDefault();
         first.focus();
       }
@@ -56,7 +94,8 @@ export function useFocusTrap({ open, containerRef, initialFocusRef, onEscape }: 
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      previouslyFocused?.focus();
+      // Ripristino solo se l'elemento è ancora nel documento.
+      if (previouslyFocused?.isConnected) previouslyFocused.focus();
     };
   }, [open, containerRef, initialFocusRef]);
 }

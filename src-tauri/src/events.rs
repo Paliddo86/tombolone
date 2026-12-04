@@ -6,3 +6,5 @@ pub const GAME_STATE_EVENT: &str = "game:state";
 pub const PROJECTION_STATUS_EVENT: &str = "projection:status";
 /// Impostazioni salvate.
 pub const SETTINGS_CHANGED_EVENT: &str = "settings:changed";
+/// Errore di persistenza da mostrare all'utente (una volta per messaggio distinto).
+pub const PERSIST_ERROR_EVENT: &str = "persist:error";

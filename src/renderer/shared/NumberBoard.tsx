@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   BOARD_COLUMNS,
@@ -32,6 +32,7 @@ export function NumberBoard({
   variant = "control",
 }: NumberBoardProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
   const [cell, setCell] = useState(0);
 
   useEffect(() => {
@@ -52,10 +53,14 @@ export function NumberBoard({
 
   // La proiezione usa cifre più grandi (leggibilità a 6–8 m): 0.5 della cella, il controllo 0.46.
   const digitRatio = variant === "projection" ? 0.5 : 0.46;
-  const boardStyle = {
-    "--cell": `${cell}px`,
-    "--digit": `${Math.max(16, Math.round(cell * digitRatio))}px`,
-  } as CSSProperties;
+
+  // Dimensioni via CSSOM (non attributo `style`): la CSP di produzione non consente stili inline.
+  useLayoutEffect(() => {
+    const board = boardRef.current;
+    if (!board) return;
+    board.style.setProperty("--cell", `${cell}px`);
+    board.style.setProperty("--digit", `${Math.max(16, Math.round(cell * digitRatio))}px`);
+  }, [cell, digitRatio]);
 
   return (
     <div
@@ -63,7 +68,7 @@ export function NumberBoard({
       className="grid h-full w-full place-items-center overflow-hidden"
     >
       {cell > 0 ? (
-        <div className={`board board--${variant}`} style={boardStyle}>
+        <div ref={boardRef} className={`board board--${variant}`}>
           {BOARD_NUMBERS.map((n) => {
             const cellIsDrawn = isDrawn(drawn, n);
             const cellIsLast = cellIsDrawn && lastDrawn === n;

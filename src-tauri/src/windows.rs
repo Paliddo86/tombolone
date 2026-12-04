@@ -165,19 +165,30 @@ fn build_projection_window(
     }))
 }
 
-/// Chiusura manuale della proiezione: il controllo deve tornare "Proiezione chiusa".
+/// Chiusura (manuale o da comando) della proiezione: il controllo torna "Proiezione chiusa".
+///
+/// `CloseRequested` e `Destroyed` possono arrivare entrambi: si emette una volta sola. L'evento
+/// serve a coprire anche la chiusura nativa, dove nessun comando IPC viene invocato.
 fn watch_projection_lifecycle(app: &AppHandle, window: &WebviewWindow) {
     let app_handle = app.clone();
+    let already_emitted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+
     window.on_window_event(move |event| {
-        if matches!(event, tauri::WindowEvent::Destroyed) {
-            let status = ProjectionStatus {
-                open: false,
-                monitor: None,
-                fallback: false,
-            };
-            if let Err(error) = app_handle.emit(PROJECTION_STATUS_EVENT, &status) {
-                eprintln!("[projection] emit {PROJECTION_STATUS_EVENT} su Destroyed fallito: {error}");
-            }
+        let closing = matches!(
+            event,
+            tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
+        );
+        if !closing || already_emitted.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+
+        let status = ProjectionStatus {
+            open: false,
+            monitor: None,
+            fallback: false,
+        };
+        if let Err(error) = app_handle.emit(PROJECTION_STATUS_EVENT, &status) {
+            eprintln!("[projection] emit {PROJECTION_STATUS_EVENT} su chiusura fallito: {error}");
         }
     });
 }

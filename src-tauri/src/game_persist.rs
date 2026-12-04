@@ -1,8 +1,11 @@
 //! Persistenza della partita: `state.json` + `state.json.bak`, debounce 200 ms e flush sincrono.
 //!
 //! Strategia: un thread dedicato riceve gli snapshot. Dopo l'ultima mutazione aspetta 200 ms e
-//! scrive una volta sola. `flush()` scrive subito e attende l'esito: viene chiamato su
-//! `WindowEvent::CloseRequested` e su `RunEvent::Exit`, così nessuna estrazione va persa.
+//! scrive una volta sola. `flush()` scrive subito e attende l'esito e viene chiamato su
+//! `WindowEvent::CloseRequested` e su `RunEvent::Exit`.
+//!
+//! Limite reale: una chiusura ordinata non perde nulla, ma un `kill -9` (o un crash) può perdere
+//! fino agli ultimi **200 ms** di estrazioni, cioè la finestra di debounce non ancora scritta.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,6 +13,9 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use tauri::{AppHandle, Emitter};
+
+use crate::events::PERSIST_ERROR_EVENT;
 use crate::game::{GameState, SavedGame};
 use crate::persist::write_atomic;
 
@@ -85,9 +91,16 @@ pub struct GamePersister {
 }
 
 impl GamePersister {
-    pub fn start(path: PathBuf) -> Self {
+    /// `app` serve a notificare la UI (`persist:error`) quando il disco rifiuta la scrittura:
+    /// in un bundle gli `eprintln!` non sono visibili all'utente.
+    pub fn start(path: PathBuf, app: AppHandle) -> Self {
+        Self::start_with_notifier(path, Some(app))
+    }
+
+    /// Variante senza notifica UI, usata dai test (nessun `AppHandle` disponibile).
+    fn start_with_notifier(path: PathBuf, app: Option<AppHandle>) -> Self {
         let (sender, receiver) = mpsc::channel();
-        let worker = std::thread::spawn(move || run_worker(path, receiver));
+        let worker = std::thread::spawn(move || run_worker(path, receiver, app));
         Self {
             sender: Some(sender),
             worker: Some(worker),
@@ -129,17 +142,19 @@ impl Drop for GamePersister {
     }
 }
 
-fn run_worker(path: PathBuf, receiver: Receiver<PersistMessage>) {
+fn run_worker(path: PathBuf, receiver: Receiver<PersistMessage>, app: Option<AppHandle>) {
     let mut pending: Option<SavedGame> = None;
+    // Deduplica: l'errore viene annunciato una volta, non a ogni draw.
+    let mut last_error: Option<String> = None;
 
     loop {
         match receiver.recv() {
             Ok(PersistMessage::Save(saved)) => pending = Some(saved),
             Ok(PersistMessage::Flush(ack)) => {
-                let _ = ack.send(write_pending(&path, &mut pending));
+                let _ = ack.send(write_pending(&path, &mut pending, &app, &mut last_error));
             }
             Err(_) => {
-                let _ = write_pending(&path, &mut pending);
+                let _ = write_pending(&path, &mut pending, &app, &mut last_error);
                 return;
             }
         }
@@ -149,14 +164,14 @@ fn run_worker(path: PathBuf, receiver: Receiver<PersistMessage>) {
             match receiver.recv_timeout(DEBOUNCE) {
                 Ok(PersistMessage::Save(saved)) => pending = Some(saved),
                 Ok(PersistMessage::Flush(ack)) => {
-                    let _ = ack.send(write_pending(&path, &mut pending));
+                    let _ = ack.send(write_pending(&path, &mut pending, &app, &mut last_error));
                 }
                 Err(RecvTimeoutError::Timeout) => {
-                    let _ = write_pending(&path, &mut pending);
+                    let _ = write_pending(&path, &mut pending, &app, &mut last_error);
                     break;
                 }
                 Err(RecvTimeoutError::Disconnected) => {
-                    let _ = write_pending(&path, &mut pending);
+                    let _ = write_pending(&path, &mut pending, &app, &mut last_error);
                     return;
                 }
             }
@@ -164,11 +179,39 @@ fn run_worker(path: PathBuf, receiver: Receiver<PersistMessage>) {
     }
 }
 
-fn write_pending(path: &Path, pending: &mut Option<SavedGame>) -> Result<(), String> {
+fn write_pending(
+    path: &Path,
+    pending: &mut Option<SavedGame>,
+    app: &Option<AppHandle>,
+    last_error: &mut Option<String>,
+) -> Result<(), String> {
     let Some(saved) = pending.take() else {
         return Ok(());
     };
-    write_state(path, &saved)
+
+    match write_state(path, &saved) {
+        Ok(()) => {
+            *last_error = None;
+            Ok(())
+        }
+        Err(message) => {
+            eprintln!("[state] salvataggio partita fallito: {message}");
+            if last_error.as_deref() != Some(message.as_str()) {
+                if let Some(app) = app
+                    && let Err(error) = app.emit(PERSIST_ERROR_EVENT, PersistErrorPayload { message: message.clone() })
+                {
+                    eprintln!("[state] emit {PERSIST_ERROR_EVENT} fallito: {error}");
+                }
+                *last_error = Some(message.clone());
+            }
+            Err(message)
+        }
+    }
+}
+
+#[derive(Clone, serde::Serialize)]
+struct PersistErrorPayload {
+    message: String,
 }
 
 #[cfg(test)]
@@ -254,7 +297,7 @@ mod tests {
     fn debounce_flush_keeps_only_the_last_draw() {
         let directory = test_dir("flush");
         let path = directory.join(STATE_FILE);
-        let persister = GamePersister::start(path.clone());
+        let persister = GamePersister::start_with_notifier(path.clone(), None);
 
         persister.schedule(saved(&[1]));
         persister.schedule(saved(&[1, 2]));
@@ -270,7 +313,7 @@ mod tests {
     fn debounce_writes_without_explicit_flush() {
         let directory = test_dir("debounce");
         let path = directory.join(STATE_FILE);
-        let persister = GamePersister::start(path.clone());
+        let persister = GamePersister::start_with_notifier(path.clone(), None);
 
         persister.schedule(saved(&[9, 10]));
         std::thread::sleep(DEBOUNCE + Duration::from_millis(400));
@@ -283,7 +326,7 @@ mod tests {
     fn flush_leaves_no_temporary_files() {
         let directory = test_dir("no-tmp");
         let path = directory.join(STATE_FILE);
-        let persister = GamePersister::start(path.clone());
+        let persister = GamePersister::start_with_notifier(path.clone(), None);
         persister.schedule(saved(&[4]));
         persister.flush().expect("flush");
 

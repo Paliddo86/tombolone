@@ -185,27 +185,28 @@ fn sanitize_for_load(settings: Settings) -> Settings {
     result
 }
 
-fn read_settings(path: &Path) -> Settings {
+/// Legge le impostazioni e riporta se il file è stato letto davvero.
+fn load_settings(path: &Path) -> (Settings, bool) {
     let raw = match fs::read_to_string(path) {
         Ok(raw) => raw,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Settings::default(),
+        Err(error) if error.kind() == ErrorKind::NotFound => return (Settings::default(), false),
         Err(error) => {
             eprintln!(
                 "[settings] lettura {} fallita ({error}); uso i default",
                 path.display()
             );
-            return Settings::default();
+            return (Settings::default(), false);
         }
     };
 
     match serde_json::from_str::<Settings>(&raw) {
-        Ok(settings) => sanitize_for_load(settings),
+        Ok(settings) => (sanitize_for_load(settings), true),
         Err(error) => {
             eprintln!(
                 "[settings] JSON non valido in {} ({error}); uso i default",
                 path.display()
             );
-            Settings::default()
+            (Settings::default(), false)
         }
     }
 }
@@ -214,6 +215,8 @@ fn read_settings(path: &Path) -> Settings {
 pub struct SettingsStore {
     path: PathBuf,
     current: Mutex<Settings>,
+    /// `true` solo se `settings.json` è stato letto e deserializzato con successo.
+    loaded_from_disk: bool,
 }
 
 impl SettingsStore {
@@ -227,11 +230,18 @@ impl SettingsStore {
                 directory.display()
             );
         }
-        let current = read_settings(&path);
+        let (current, loaded_from_disk) = load_settings(&path);
         Self {
             path,
             current: Mutex::new(current),
+            loaded_from_disk,
         }
+    }
+
+    /// `true` se il file su disco è stato letto correttamente (default solo per file mancante o
+    /// corrotto). Serve a non prendere decisioni distruttive su impostazioni che non conosciamo.
+    pub fn loaded_from_disk(&self) -> bool {
+        self.loaded_from_disk
     }
 
     pub fn get(&self) -> Result<Settings, SettingsError> {
@@ -374,6 +384,35 @@ mod tests {
         let store = store_in(&directory);
 
         assert_eq!(store.get().expect("stato"), Settings::default());
+        assert!(!store.loaded_from_disk(), "nessun file letto");
+        fs::remove_dir_all(directory).expect("cleanup");
+    }
+
+    #[test]
+    fn valid_file_sets_loaded_from_disk() {
+        let directory = test_dir("loaded-flag");
+        let path = directory.join(SETTINGS_FILE);
+        fs::write(&path, br#"{ "title": "Sala", "theme": "dark" }"#).expect("fixture");
+
+        let store = SettingsStore::load(path);
+
+        assert!(store.loaded_from_disk());
+        assert_eq!(store.get().expect("stato").title, "Sala");
+        fs::remove_dir_all(directory).expect("cleanup");
+    }
+
+    #[test]
+    fn corrupted_file_does_not_set_loaded_from_disk() {
+        let directory = test_dir("corrupted-flag");
+        let path = directory.join(SETTINGS_FILE);
+        fs::write(&path, b"{ non json").expect("fixture");
+
+        let store = SettingsStore::load(path);
+
+        assert!(
+            !store.loaded_from_disk(),
+            "file corrotto: le impostazioni su disco non sono note"
+        );
         fs::remove_dir_all(directory).expect("cleanup");
     }
 
