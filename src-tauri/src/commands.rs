@@ -7,12 +7,15 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
 use crate::game::{GameError, GameSnapshot, GameStore, StorePoisoned};
+use crate::settings::{Settings, SettingsError, SettingsStore};
 use crate::windows::{self, ProjectionStatus};
 
 /// Evento broadcast con lo stato completo della partita (tutte le webview).
 pub const GAME_STATE_EVENT: &str = "game:state";
 /// Evento con lo stato della finestra di proiezione (aperta/chiusa, monitor, fallback).
 pub const PROJECTION_STATUS_EVENT: &str = "projection:status";
+/// Evento broadcast con le impostazioni salvate.
+pub const SETTINGS_CHANGED_EVENT: &str = "settings:changed";
 /// Unica finestra autorizzata a mutare lo stato.
 pub const CONTROL_WINDOW_LABEL: &str = "main";
 
@@ -23,6 +26,7 @@ pub enum CommandError {
     OutOfRange { n: u8 },
     AlreadyDrawn { n: u8 },
     Forbidden { message: String },
+    InvalidSettings { message: String },
     Window { message: String },
     Internal { message: String },
 }
@@ -40,6 +44,24 @@ impl From<StorePoisoned> for CommandError {
     fn from(_: StorePoisoned) -> Self {
         Self::Internal {
             message: "stato di gioco non disponibile (lock avvelenato)".to_string(),
+        }
+    }
+}
+
+impl From<SettingsError> for CommandError {
+    fn from(error: SettingsError) -> Self {
+        match error {
+            SettingsError::TitleTooLong { .. }
+            | SettingsError::TitleHasControlChars
+            | SettingsError::LogoNotFound { .. }
+            | SettingsError::LogoUnsupportedExtension { .. } => Self::InvalidSettings {
+                message: error.to_string(),
+            },
+            SettingsError::PersistFailed { .. } | SettingsError::StoreUnavailable => {
+                Self::Internal {
+                    message: error.to_string(),
+                }
+            }
         }
     }
 }
@@ -109,6 +131,28 @@ pub fn cmd_reset(
     };
     broadcast_state(&app, &snapshot)?;
     Ok(snapshot)
+}
+
+#[tauri::command]
+pub fn cmd_get_settings(store: State<'_, SettingsStore>) -> Result<Settings, CommandError> {
+    Ok(store.get()?)
+}
+
+#[tauri::command]
+pub fn cmd_set_settings(
+    app: AppHandle,
+    window: WebviewWindow,
+    store: State<'_, SettingsStore>,
+    settings: Settings,
+) -> Result<Settings, CommandError> {
+    require_control_window(&window)?;
+
+    let saved = store.replace(settings)?;
+    app.emit(SETTINGS_CHANGED_EVENT, &saved)
+        .map_err(|error| CommandError::Internal {
+            message: format!("broadcast {SETTINGS_CHANGED_EVENT} fallito: {error}"),
+        })?;
+    Ok(saved)
 }
 
 #[tauri::command]
