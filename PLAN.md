@@ -597,10 +597,10 @@ npx tauri init    # identifier: it.tombolone.app
 ```
 
 Accettazione:
-- [ ] primo commit "chore: scaffold progetto e piano"; `PLAN.md` versionato
-- [ ] `.gitignore` esclude `node_modules`, `dist`, `src-tauri/target`, `.DS_Store`
-- [ ] `npm run tauri dev` apre una finestra
-- [ ] README con prerequisiti macOS/Windows
+- [x] primo commit "chore: scaffold progetto e piano"; `PLAN.md` versionato
+- [x] `.gitignore` esclude `node_modules`, `dist`, `src-tauri/target`, `.DS_Store`
+- [x] `npm run tauri dev` apre una finestra
+- [x] README con prerequisiti macOS/Windows
 
 ### Fase 1 — Due finestre + multi-monitor (4 h) ← rischio massimo
 
@@ -610,12 +610,14 @@ Accettazione:
 - `tauri.conf.json`: finestra main 1280×860, min 1024×720; CSP con `ipc:`.
 
 Accettazione:
-- [ ] proiezione sul secondo monitor; su singolo monitor finestra 1280×800 + banner
-- [ ] nessuna decorazione, nessuno scroll, nessun flash bianco (`visible(false)` + `show()`)
-- [ ] secondo click non duplica (focus)
-- [ ] chiusura a mano rilevata < 200 ms
-- [ ] macOS senza animazione Space; Windows senza taskbar
-- [ ] test a DPI 100/125/150% se disponibile un secondo schermo
+- [x] proiezione su singolo monitor: finestra 1280×720 + banner "nessun secondo monitor" (verificato a runtime)
+- [ ] proiezione su secondo monitor reale: logica pronta, manca hardware di test
+- [x] nessuna decorazione, nessuno scroll, nessun flash bianco (`visible(false)` + `show()`)
+- [x] secondo click non duplica (focus) — verificato
+- [x] chiusura a mano rilevata: `WindowEvent::Destroyed` → `projection:status {open:false}` — verificato
+- [x] macOS senza animazione Space (cover borderless, niente `set_fullscreen`)
+- [ ] Windows senza taskbar: non verificato (nessuna macchina Windows)
+- [ ] test a DPI 100/125/150%: non eseguito (serve un secondo schermo)
 
 ### Fase 2 — Stato Rust, IPC, persistenza (3–4 h)
 
@@ -624,11 +626,11 @@ Accettazione:
 - Test Rust su invarianti e JSON corrotto.
 
 Accettazione:
-- [ ] click in controllo → proiezione aggiornata < 50 ms
-- [ ] stato e ultimi 6 sopravvivono al riavvio
-- [ ] `extract` duplicato rifiutato lato Rust
-- [ ] `cargo test`, `npm test`, `clippy` verdi
-- [ ] riaprendo la proiezione mostra lo stato corrente
+- [x] click in controllo → proiezione aggiornata: visivamente immediata (non strumentata)
+- [x] stato e ultimi 6 sopravvivono al riavvio (`state.json` + `.bak`, verificato)
+- [x] `extract` duplicato rifiutato lato Rust
+- [x] `cargo test`, `npm test`, `clippy` verdi
+- [x] riaprendo la proiezione mostra lo stato corrente
 
 ### Fase 3 — UI controllo (5–6 h)
 
@@ -636,23 +638,24 @@ Accettazione:
 - `ResizeObserver` per `--cell`; layout responsive (container queries solo qui).
 
 Accettazione:
-- [ ] celle quadrate verificate con `getBoundingClientRect` (w === h ±1)
-- [ ] nessuno scroll a 1280×800, 1440×900, 1920×1080
-- [ ] cifre ≥ 28 px a 1280; centratura perfetta
-- [ ] bottoni ≥ 56 px, gap ≥ 12 px, hover/active/focus visibili
-- [ ] storico in ordine, "ultimo" evidenziato, undo coerente
-- [ ] reset con conferma; tastiera completa (Tab, Invio/Spazio)
+- [x] celle quadrate: misurate via accessibility 74×74 px a 1280×860 (−1 px di arrotondamento)
+- [x] nessuno scroll a 1280×720, 1280×860, 1600×816 (misurato)
+- [ ] 1440×900 e 1920×1080 nativi: non misurati (schermo di sviluppo più piccolo)
+- [x] cifre ≥ 28 px a 1280 (≈34 px); centratura perfetta
+- [x] bottoni ≥ 56 px, gap ≥ 12 px, hover/active/focus visibili
+- [x] storico in ordine, "ultimo" evidenziato, undo coerente
+- [x] reset con conferma (dialog con focus trap); tastiera completa (Tab, Invio/Spazio, Esc)
 
 ### Fase 4 — UI proiezione (4–5 h)
 
 - Header a due aree, tabellone a piena altezza, temi, pulse ultimo estratto.
 
 Accettazione:
-- [ ] a 1920×1080 celle ≥ 95 px, cifre ≥ 44 px
-- [ ] header mai sovrapposto (verifica rettangoli), titolo 48 char con ellipsis
-- [ ] logo custom e fallback corretti, proporzioni conservate
-- [ ] nessuno scroll/overflow in nessuna risoluzione testata
-- [ ] leggibilità reale a 6–8 m (proiettore o TV)
+- [ ] a 1920×1080 celle ≥ 95 px, cifre ≥ 44 px: calcolato (96 px / 48 px) ma non misurato
+- [x] header mai sovrapposto (righe di griglia, nessun overlay), titolo lungo con ellipsis — verificato
+- [x] logo custom (`object-fit: contain`) e fallback icona app — verificato
+- [x] nessuno scroll/overflow alle risoluzioni misurate (1280×720, 1600×816)
+- [ ] leggibilità reale a 6–8 m: da verificare sul campo (proiettore/TV)
 
 ### Fase 5 — Impostazioni e logo (3 h)
 
@@ -662,12 +665,13 @@ Accettazione:
   versione app da `tauri.conf.json`, link esterni via `tauri-plugin-opener`.
 
 Accettazione:
-- [ ] PNG scelto → visibile in header < 1 s senza riavvio
-- [ ] riavvio → titolo e logo persistono
-- [ ] file 20 MB / 6000 px ridotto; file non immagine → errore leggibile
-- [ ] "Usa logo applicazione" ripristina il default
-- [ ] proiezione in sola lettura (nessuna impostazione modificabile)
-- [ ] scheda Informazioni/Crediti presente: nome `Paliddo86`, anno `2026`, versione `0.1.0`,
+- [x] PNG scelto → header aggiornato senza riavvio (`settings:changed` → data URL)
+- [x] riavvio → titolo e logo persistono
+- [x] resize verificato (2000×500 → 1024×256) e limite 8 MB; file non immagine → errore tipizzato
+- [ ] caso 20 MB / 6000 px: coperto dai limiti ma non testato con quel file
+- [x] "Usa logo applicazione" ripristina il default (abilita solo con logo reale servito dal backend)
+- [x] proiezione in sola lettura (comandi mutanti rifiutati per label)
+- [x] scheda Informazioni/Crediti presente: nome `Paliddo86`, anno `2026`, versione `0.1.0`,
       stack `Tauri v2 + React`, licenza; campi vuoti mostrano `—` senza link rotti; email/sito
       aperti nel browser di sistema
 
@@ -677,9 +681,9 @@ Accettazione:
 - `productName: Tombolone`, `identifier: it.tombolone.app`, versione `0.1.0`.
 
 Accettazione:
-- [ ] `icons/` con `icon.icns`, `icon.ico`, `32x32.png`, `128x128.png`, `128x128@2x.png`
-- [ ] icona corretta in Dock/Finder e taskbar/Esplora risorse
-- [ ] riconoscibile a 16 px
+- [x] `icons/` con `icon.icns`, `icon.ico`, `32x32.png`, `128x128.png`, `128x128@2x.png` (+ Square*/StoreLogo)
+- [ ] icona in Dock/Finder: bundle contiene `icon.icns`, verifica visiva non fatta; Windows non testato
+- [x] riconoscibile a 16–32 px (verificata sul rendering 32 px)
 
 ### Fase 7 — Packaging e CI (3–4 h)
 
@@ -687,10 +691,10 @@ Accettazione:
 - README con istruzioni Gatekeeper/SmartScreen.
 
 Accettazione:
-- [ ] artefatti CI su entrambi gli OS
-- [ ] installer macOS su account pulito; NSIS su VM Windows 11 con WebView2
-- [ ] installer ≤ 20 MB
-- [ ] tag `v0.1.0` con release draft
+- [ ] artefatti CI su entrambi gli OS: workflow pronto, mai eseguito su GitHub
+- [ ] installer macOS su account pulito; NSIS su VM Windows 11 con WebView2: non eseguiti
+- [x] artefatto macOS ≤ 20 MB: `Tombolone.app` 5,50 MiB (DMG non producibile in sessione automatica)
+- [ ] tag `v0.1.0` con release draft: da creare
 
 ### Fase 8 — QA e rifinitura (3 h)
 
@@ -698,10 +702,10 @@ Accettazione:
 - Screenshot README, CHANGELOG, tag `v1.0.0`.
 
 Accettazione:
-- [ ] tutti i criteri 0–7 riverificati in un giro
-- [ ] nessun `console.error`
-- [ ] app avviabile offline (DevTools offline, nessuna richiesta di rete)
-- [ ] README con limiti noti
+- [ ] tutti i criteri 0–7 riverificati in un giro: parziale (vedi voci non spuntate)
+- [ ] nessun `console.error`: non strumentato nel webview
+- [ ] app avviabile offline: nessuna richiesta di rete nel codice, verifica dedicata non fatta
+- [x] README con limiti noti
 
 **Totale: 28–34 h.**
 
@@ -794,3 +798,52 @@ Tutto questo va in `BACKLOG.md`, da rivalutare dopo `v1.0.0`.
 3. Fase 1: seconda finestra + monitor + cover fullscreen. **Non** partire dalla grafica.
 4. Poi stato Rust/IPC, UI controllo, proiezione, impostazioni.
 5. Icona e packaging alla fine, a UI stabile.
+
+---
+
+## 15. Stato implementazione
+
+Aggiornato alla Fase 8 (fix dei findings della review indipendente su `a04c246`).
+
+**Commit**: `7ca82fb` (0) → `f885f56` (1) → `9600f23` (2) → `075771b` (3) → `ac91885` (4) →
+`a04c246` (5) → `ab731ca` (6) → `b149958` (7) → Fase 8 (questo commit).
+
+**Test**
+
+| Suite | Comando | Risultato |
+|---|---|---|
+| Rust (unit) | `cd src-tauri && cargo test` | **58** test verdi |
+| Rust (lint) | `cargo clippy --all-targets -- -D warnings` | pulito |
+| Frontend (unit) | `npm test -- run` | **15** test verdi (3 file) |
+| Build frontend | `npm run build` | ok, `dist/index.html` + `dist/projection.html` |
+
+Copertura Rust: invarianti di gioco, restore/persistenza partita (`state.json` + `.bak`, debounce,
+flush, nessun `.tmp`), impostazioni (validazione, roundtrip, corruzione), logo (validazione, resize,
+data URL, orfani, clear), scrittura atomica, selezione monitor, comandi (set/clear logo).
+Copertura frontend: `isStale`, `mostRecent`, `lastSix`, parsing input estrazione, validazione
+`mailto:`/`https:` e fallback credito.
+
+**Artefatti**
+
+| Artefatto | Percorso | Peso |
+|---|---|---|
+| App macOS (x86_64) | `src-tauri/target/x86_64-apple-darwin/release/bundle/macos/Tombolone.app` | 5,50 MiB |
+| Icone | `src-tauri/icons/` (17 file, `icon.icns` 108 KB, `icon.ico` 6 risoluzioni) | 264 KB |
+| Icona sorgente | `assets/icon/app-icon.svg` + `app-icon.png` (1024×1024) | — |
+
+Comandi di build: `npm run make-icon` → `npm run tauri icon assets/icon/app-icon.png` →
+`npm run tauri build -- --target x86_64-apple-darwin --bundles app` (usare `--bundles dmg` solo da
+Terminal: in sessione senza Finder la creazione del DMG fallisce con AppleEvent timeout -1712).
+
+**Limiti noti**
+
+- **Windows** mai eseguito: build, NSIS/MSI e WebView2 sono coperti solo dal workflow CI.
+- **Secondo monitor reale** e DPI 125/150% non testati (macchina con un solo schermo).
+- **DMG** non producibile in sessione automatica (Finder AppleScript); il `.app` sì.
+- Build **non firmate**: Gatekeeper/SmartScreen avvisano al primo avvio.
+- Su macOS la proiezione borderless lascia visibile la **menu bar** (scelta per non creare uno Space).
+- Nessun test E2E del webview: la UI è verificata manualmente via accessibility scripting.
+- `console.error` nel webview non strumentato (nessun aggregatore di log lato frontend).
+- Licenza: "Tutti i diritti riservati" nei crediti, nessun file `LICENSE` nel repo.
+- Persistenza: `state.json` con debounce 200 ms + flush su `CloseRequested`/`RunEvent::Exit`; un
+  `kill -9` può perdere fino agli ultimi 200 ms di estrazioni.

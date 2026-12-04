@@ -82,6 +82,8 @@ workflow.
   1024 px sul lato lungo e salvato come `logo.png` nella directory di configurazione dell'app;
   *Usa logo applicazione* ripristina l'icona.
 - **Tema**: Classica / Scura / Alto contrasto, applicato a controllo e proiezione.
+- **Proiezione**: "Apri proiezione" / "Chiudi proiezione" dal pannello azioni; la chiusura manuale
+  della finestra di proiezione aggiorna lo stato nel controllo.
 - **Informazioni e crediti**: tab *Informazioni* (dati autore in sola lettura).
 
 File di configurazione:
@@ -103,22 +105,36 @@ L'icona è usata anche come logo di fallback nella proiezione (`src/assets/app-i
 ## Test e controlli
 
 ```bash
-cd src-tauri && cargo test          # invarianti di gioco, impostazioni, logo, comandi
+cd src-tauri && cargo test          # 58 test: gioco, persistenza, impostazioni, logo, comandi
 cd src-tauri && cargo clippy --all-targets -- -D warnings
+npm test -- run                     # 15 test frontend (Vitest)
 npm run build                       # type-check + build frontend
 ```
 
+## Stato partita e file locali
+
+La partita è **persistita** in `state.json` (debounce 200 ms) con copia `state.json.bak`: chiudendo
+l'app i numeri estratti vengono ripristinati al riavvio; il flush è sincrono su chiusura finestra e
+su uscita dall'app. Un `kill -9` può perdere al massimo gli ultimi 200 ms di estrazioni.
+
+Directory di configurazione (titolo, logo, tema, partita):
+
+- macOS: `~/Library/Application Support/it.tombolone.app/`
+- Windows: `%APPDATA%\it.tombolone.app\`
+
 ## Limiti noti (v1)
 
-- La **partita non viene salvata**: chiudendo l'app lo stato dei numeri estratti riparte da zero
-  (titolo, logo e tema invece persistono).
 - Su macOS la proiezione è una finestra borderless a copertura del monitor: la **menu bar resta
   visibile** (evita di creare un nuovo Space, che su proiettore causa schermo nero).
 - Con un solo monitor la proiezione si apre in finestra 1280×720 e mostra un banner informativo.
 - Build non firmate: Gatekeeper/SmartScreen mostrano l'avviso standard al primo avvio.
-- Nessun test end-to-end del browser: la copertura automatica è su Rust; la UI si verifica a mano.
-- Licenza non ancora definita (mostrata come "Da definire" nei crediti).
+- Windows non è stato eseguito in locale: build e installer sono demandati alla CI.
+- Secondo monitor reale e scaling DPI 125/150% non testati (macchina con un solo schermo).
+- Creazione del DMG solo da sessione con Finder interattivo (in automazione fallisce con
+  AppleEvent timeout); in CI funziona.
+- Nessun test end-to-end del browser: la copertura automatica è Rust + unit test frontend (Vitest);
+  la UI si verifica a mano.
 
 ## Licenza
 
-Da definire (vedi `PLAN.md` §6.4.1).
+Tutti i diritti riservati (© 2026 Paliddo86).
