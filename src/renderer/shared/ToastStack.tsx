@@ -7,13 +7,20 @@ const TOAST_DURATION_MS = 3200;
 interface ToastStackProps {
   toasts: Toast[];
   onDismiss: (id: number) => void;
+  /** `true` quando il drawer impostazioni è aperto: lo stack esce dal pannello laterale. */
+  drawerOpen?: boolean;
 }
 
-/** Toast non bloccanti in basso a destra: non coprono il tabellone né rubano il focus. */
-export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
+/**
+ * Toast non bloccanti in basso a destra: non coprono il tabellone né rubano il focus.
+ * Con il drawer aperto lo stack sale in alto a sinistra del pannello e passa sopra l'overlay
+ * (z-index 90): gli errori di salvataggio restano visibili invece di finire dietro al backdrop.
+ * A drawer chiuso resta a z-index 50, sotto i dialoghi (60), così il ResetDialog non viene coperto.
+ */
+export function ToastStack({ toasts, onDismiss, drawerOpen = false }: ToastStackProps) {
   return (
     <div
-      className="pointer-events-none fixed right-5 bottom-5 z-50 flex w-[min(360px,90vw)] flex-col gap-2"
+      className={`toast-stack${drawerOpen ? " toast-stack--beside-drawer" : ""}`}
       role="region"
       aria-label="Notifiche"
     >

@@ -1,5 +1,7 @@
 //! Ciclo di vita della finestra "projection": creazione, copertura del monitor, chiusura.
 
+use std::sync::{mpsc, OnceLock};
+use std::thread::ThreadId;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -21,6 +23,14 @@ pub const WINDOWED_RATIO: f64 = 0.7;
 /// Sotto questa dimensione (unità logiche) il tabellone non è più leggibile: il builder la impone.
 pub const WINDOWED_MIN_WIDTH: f64 = 800.0;
 pub const WINDOWED_MIN_HEIGHT: f64 = 600.0;
+/// Tolleranza (px fisici) tra rect richiesto e rect reale: a DPI non interi (125/150%) `outer_*`
+/// può riportare 1–2 px di differenza dopo la conversione logica→fisica.
+const PROJECTION_RECT_TOLERANCE: i64 = 2;
+/// Attesa massima del chiamante mentre il main thread crea la finestra di proiezione.
+const MAIN_THREAD_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Thread principale dell'app, registrato da `remember_main_thread` all'avvio.
+static MAIN_THREAD_ID: OnceLock<ThreadId> = OnceLock::new();
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ProjectionStatus {
@@ -92,7 +102,59 @@ pub fn open_projection(
     app: &AppHandle,
     mode: ProjectionMode,
 ) -> Result<ProjectionStatus, CommandError> {
-    open_projection_with_focus(app, mode, true)
+    open_projection_on_main_thread(app, mode, true)
+}
+
+/// Apre la proiezione sul thread principale.
+///
+/// `reopen_projection` gira su un thread dedicato (un comando IPC non può bloccare l'event loop
+/// in attesa della chiusura) e da lì la creazione di una webview non è affidabile: va rimandata
+/// al main thread. Se il chiamante è già il main thread (comandi IPC sincroni) il lavoro prosegue
+/// inline, senza rimandarlo all'event loop.
+fn open_projection_on_main_thread(
+    app: &AppHandle,
+    mode: ProjectionMode,
+    take_focus: bool,
+) -> Result<ProjectionStatus, CommandError> {
+    let handle = app.clone();
+    // Il risultato interno (`Result<ProjectionStatus, _>`) è già il tipo di ritorno: `?` estrae
+    // solo l'errore del passaggio al main thread (timeout).
+    run_on_main_thread(app, move || {
+        open_projection_with_focus(&handle, mode, take_focus)
+    })?
+}
+
+/// Registra il thread chiamante come main thread dell'app (da chiamare in `lib::run`).
+pub fn remember_main_thread() {
+    let _ = MAIN_THREAD_ID.set(std::thread::current().id());
+}
+
+/// Esegue `f` sul thread principale e ne attende il risultato, con timeout esplicito.
+///
+/// Se il chiamante è già il main thread `f` viene eseguita inline: rimandarla all'event loop
+/// bloccherebbe il chiamante in un deadlock fino al timeout (i comandi IPC sincroni girano lì).
+/// Stessa scelta quando il main thread non è ancora registrato: senza un id di riferimento non si
+/// può né riconoscere il chiamante né garantirsi che l'event loop sia in grado di servire il
+/// lavoro, quindi eseguire inline è il fallback sicuro.
+fn run_on_main_thread<T: Send + 'static>(
+    app: &AppHandle,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, CommandError> {
+    match MAIN_THREAD_ID.get() {
+        Some(main_thread) if *main_thread == std::thread::current().id() => return Ok(f()),
+        Some(_) => {}
+        None => return Ok(f()),
+    }
+
+    let (sender, receiver) = mpsc::channel();
+    app.run_on_main_thread(move || {
+        let _ = sender.send(f());
+    })?;
+    receiver
+        .recv_timeout(MAIN_THREAD_TIMEOUT)
+        .map_err(|_| CommandError::Window {
+            message: "la finestra di proiezione non ha risposto entro 10 secondi".to_string(),
+        })
 }
 
 /// `take_focus = false` serve alla riapertura dopo un cambio impostazioni: l'utente sta lavorando
@@ -103,20 +165,64 @@ fn open_projection_with_focus(
     take_focus: bool,
 ) -> Result<ProjectionStatus, CommandError> {
     if let Some(window) = app.get_webview_window(PROJECTION_LABEL) {
-        // Doppio click su "Apri proiezione": niente seconde finestre, solo focus.
-        let shown = window.show().and_then(|()| {
-            if take_focus {
-                window.set_focus()
-            } else {
-                Ok(())
-            }
-        });
+        // Finestra rimasta nascosta (build `visible(false)` mai mostrato o chiusura interrotta):
+        // il vecchio ramo faceva solo show/set_focus e dichiarava `open: true`, quindi il click
+        // sembrava non fare nulla.
+        let hidden = !window.is_visible().unwrap_or(true);
+        // Doppio click su "Apri proiezione": niente seconde finestre, solo focus. Il focus è
+        // separato dallo `show()`: se fallisce la finestra è comunque a schermo e resta valida.
+        let shown = window.show();
         match shown {
             Ok(()) => {
+                if take_focus
+                    && let Err(error) = window.set_focus()
+                {
+                    eprintln!("[projection] focus sulla proiezione non riuscito: {error}");
+                }
+                let mut restored = hidden;
+                // In modalità finestra la geometria è dell'utente: non va forzata al monitor.
+                if mode == ProjectionMode::Fullscreen {
+                    // Monitor ricalcolato: può essere cambiato dall'ultima apertura.
+                    match resolve_target_monitor(app) {
+                        Ok(Some(monitor)) => {
+                            if hidden
+                                && let Err(error) = cover_monitor(&window, &monitor)
+                            {
+                                eprintln!(
+                                    "[projection] copertura del monitor fallita: {error:?}"
+                                );
+                            }
+                            match ensure_projection_geometry(&window, &monitor) {
+                                Ok(true) => {}
+                                Ok(false) => restored = true,
+                                Err(error) => {
+                                    eprintln!(
+                                        "[projection] verifica geometria fallita: {error:?}"
+                                    )
+                                }
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(error) => eprintln!(
+                            "[projection] monitor di destinazione non risolto: {error:?}"
+                        ),
+                    }
+                }
+                if restored {
+                    println!(
+                        "[projection] finestra esistente ripristinata (era nascosta: {})",
+                        hidden
+                    );
+                }
+                // La finestra è già a schermo: da qui in poi niente `Err`, altrimenti la UI
+                // mostrerebbe "proiezione chiusa" con la proiezione visibile. Gli errori di
+                // geometria/monitor restano nel log, lo stato riportato è quello reale.
                 return Ok(ProjectionStatus {
                     open: true,
                     monitor: window
-                        .current_monitor()?
+                        .current_monitor()
+                        .ok()
+                        .flatten()
                         .and_then(|monitor| monitor.name().cloned()),
                     fallback: is_single_screen(app),
                     mode,
@@ -136,27 +242,38 @@ fn open_projection_with_focus(
 
     match resolve_target_monitor(app)? {
         Some(monitor) => {
-            let scale = monitor.scale_factor();
-            let position = monitor.position();
-            let size = monitor.size();
-
             let window = build_projection_window(app, |builder| {
-                builder
+                let builder = builder
                     .title(PROJECTION_TITLE)
                     .decorations(false)
                     .resizable(false)
                     .skip_taskbar(true)
                     // Il flash bianco si evita mostrando la finestra solo dopo il primo paint.
-                    .visible(false)
-                    // Il builder accetta unità LOGICHE: a DPI 125/150% la posizione fisica va
-                    // divisa per lo scale factor, altrimenti la finestra sborda dal monitor.
-                    .position(position.x as f64 / scale, position.y as f64 / scale)
-                    .inner_size(size.width as f64 / scale, size.height as f64 / scale)
+                    .visible(false);
+                match builder_cover_geometry(&monitor) {
+                    Some((x, y, width, height)) => builder.position(x, y).inner_size(width, height),
+                    None => builder,
+                }
             })?;
 
             watch_projection_lifecycle(app, &window, ProjectionMode::Fullscreen);
+            // Ordine deterministico: fullscreen off (Windows) + rect fisico, show, poi verifica
+            // (con riapplicazione una volta) della copertura esatta del monitor.
             cover_monitor(&window, &monitor)?;
             window.show()?;
+            // Copertura non confermata: la finestra è comunque a schermo, quindi si prosegue; il
+            // dettaglio del rect atteso/ottenuto è già nel log di `ensure_projection_geometry`.
+            // Anche un errore di lettura della geometria non deve far credere alla UI che la
+            // proiezione sia chiusa mentre è visibile.
+            match ensure_projection_geometry(&window, &monitor) {
+                Ok(true) => {}
+                Ok(false) => {
+                    eprintln!("[projection] copertura monitor non confermata dopo il riapplico")
+                }
+                Err(error) => {
+                    eprintln!("[projection] verifica geometria fallita: {error:?}")
+                }
+            }
             if take_focus {
                 window.set_focus()?;
             }
@@ -282,7 +399,7 @@ pub fn reopen_projection(
     // Riapertura da cambio impostazioni: il focus resta nel controllo. `show()` porta comunque
     // la finestra in primo piano su macOS, quindi si riattiva esplicitamente la finestra di
     // controllo (l'utente sta lavorando nel drawer).
-    let status = open_projection_with_focus(app, mode, false)?;
+    let status = open_projection_on_main_thread(app, mode, false)?;
     if let Some(control) = app.get_webview_window(crate::commands::CONTROL_WINDOW_LABEL) {
         let _ = control.set_focus();
     }
@@ -335,6 +452,33 @@ pub fn close_projection(
         window.close()?;
     }
     Ok(ProjectionStatus::closed(mode))
+}
+
+/// Geometria iniziale del builder per la copertura del monitor.
+///
+/// macOS: il builder accetta unità LOGICHE, quindi la posizione fisica va divisa per lo scale
+/// factor (comportamento storico, invariato).
+/// Windows: nessuna geometria logica in build; dopo il build si applicano SOLO unità fisiche
+/// (`cover_monitor`), evitando il doppio sistema di coordinate che a DPI > 100% faceva sbordare
+/// la finestra dal monitor.
+fn builder_cover_geometry(monitor: &Monitor) -> Option<(f64, f64, f64, f64)> {
+    #[cfg(target_os = "macos")]
+    {
+        let scale = monitor.scale_factor();
+        let position = monitor.position();
+        let size = monitor.size();
+        Some((
+            position.x as f64 / scale,
+            position.y as f64 / scale,
+            size.width as f64 / scale,
+            size.height as f64 / scale,
+        ))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = monitor;
+        None
+    }
 }
 
 /// Crea la finestra di proiezione; se il label è ancora occupato da una finestra in chiusura
@@ -426,19 +570,29 @@ fn is_single_screen(app: &AppHandle) -> bool {
         .unwrap_or(true)
 }
 
-/// Porta la finestra a copertura esatta del monitor scelto.
+/// Porta la finestra a copertura esatta del monitor scelto, in unità FISICHE.
 fn cover_monitor(window: &WebviewWindow, monitor: &Monitor) -> Result<(), CommandError> {
     let position = monitor.position();
     let size = monitor.size();
+
+    #[cfg(target_os = "windows")]
+    {
+        // Windows: NIENTE fullscreen nativo. Su una finestra borderless creata `visible(false)`
+        // (`decorations(false)`, `skip_taskbar(true)`) lasciava la finestra invisibile, non
+        // attivabile e a volte sul monitor sbagliato. Si esce da un eventuale fullscreen ereditato
+        // e si copre lo schermo col solo rect fisico.
+        window.set_fullscreen(false)?;
+    }
 
     // Coordinate fisiche: il rect logico calcolato dal builder può essere arrotondato a DPI > 100%.
     window.set_position(PhysicalPosition::new(position.x, position.y))?;
     window.set_size(PhysicalSize::new(size.width, size.height))?;
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     {
-        // Windows: fullscreen nativo con finestra borderless, nessuno Space da creare.
-        window.set_fullscreen(true)?;
+        // Senza fullscreen nativo la taskbar (always-on-top) può coprire la proiezione: la finestra
+        // borderless va quindi tenuta sopra le altre finestre.
+        window.set_always_on_top(true)?;
     }
 
     // macOS: NIENTE `set_fullscreen`. Il fullscreen nativo crea un nuovo Space con animazione:
@@ -447,6 +601,82 @@ fn cover_monitor(window: &WebviewWindow, monitor: &Monitor) -> Result<(), Comman
     // Limite noto: la menu bar resta disegnata sopra; l'alternativa documentata, se serve
     // coprirla, è `set_simple_fullscreen(true)` (non crea uno Space).
     Ok(())
+}
+
+/// Verifica la copertura esatta del monitor dopo `show()` e riapplica la geometria una volta se
+/// serve (Windows può arrotondare posizione/dimensione a DPI non interi).
+///
+/// Ritorna `false` solo se, dopo la riapplicazione, la finestra non copre ancora il monitor.
+fn ensure_projection_geometry(
+    window: &WebviewWindow,
+    monitor: &Monitor,
+) -> Result<bool, CommandError> {
+    let target_position = monitor.position();
+    let target_size = monitor.size();
+    let target_position = (target_position.x, target_position.y);
+    let target_size = (target_size.width, target_size.height);
+
+    if outer_rect_matches(window, target_position, target_size)? {
+        return Ok(true);
+    }
+
+    window.set_position(PhysicalPosition::new(target_position.0, target_position.1))?;
+    window.set_size(PhysicalSize::new(target_size.0, target_size.1))?;
+
+    if outer_rect_matches(window, target_position, target_size)? {
+        println!(
+            "[projection] geometria corretta: {}x{} @ {},{}",
+            target_size.0, target_size.1, target_position.0, target_position.1
+        );
+        return Ok(true);
+    }
+
+    let current_position = window.outer_position()?;
+    let current_size = window.outer_size()?;
+    eprintln!(
+        "[projection] verifica geometria fallita: atteso {}x{} @ {},{} — ottenuto {}x{} @ {},{}",
+        target_size.0,
+        target_size.1,
+        target_position.0,
+        target_position.1,
+        current_size.width,
+        current_size.height,
+        current_position.x,
+        current_position.y
+    );
+    Ok(false)
+}
+
+fn outer_rect_matches(
+    window: &WebviewWindow,
+    monitor_position: (i32, i32),
+    monitor_size: (u32, u32),
+) -> Result<bool, CommandError> {
+    let position = window.outer_position()?;
+    let size = window.outer_size()?;
+    Ok(projection_rect_matches(
+        (position.x, position.y),
+        (size.width, size.height),
+        monitor_position,
+        monitor_size,
+    ))
+}
+
+/// Confronto tra rect reale della finestra e rect fisico del monitor.
+///
+/// La tolleranza assorbe l'arrotondamento dei DPI non interi; differenze più grandi significano
+/// che la finestra non copre il monitor (es. coordinate logiche usate al posto di quelle fisiche).
+pub fn projection_rect_matches(
+    window_position: (i32, i32),
+    window_size: (u32, u32),
+    monitor_position: (i32, i32),
+    monitor_size: (u32, u32),
+) -> bool {
+    let close = |left: i64, right: i64| (left - right).abs() <= PROJECTION_RECT_TOLERANCE;
+    close(window_position.0.into(), monitor_position.0.into())
+        && close(window_position.1.into(), monitor_position.1.into())
+        && close(window_size.0.into(), monitor_size.0.into())
+        && close(window_size.1.into(), monitor_size.1.into())
 }
 
 #[cfg(test)]
@@ -517,6 +747,72 @@ mod tests {
         assert_close(geometry.height, 500.0);
         assert_close(geometry.x, 180.0);
         assert_close(geometry.y, 0.0);
+    }
+
+    #[test]
+    fn projection_rect_matches_only_the_monitor_rect() {
+        assert!(projection_rect_matches(
+            (0, 0),
+            (1920, 1080),
+            (0, 0),
+            (1920, 1080)
+        ));
+        // Stessa dimensione ma altro monitor: non è copertura del target.
+        assert!(!projection_rect_matches(
+            (0, 0),
+            (1920, 1080),
+            (1920, 0),
+            (1920, 1080)
+        ));
+        // Finestra più piccola del monitor (rect sbagliato).
+        assert!(!projection_rect_matches(
+            (0, 0),
+            (1280, 800),
+            (0, 0),
+            (1920, 1080)
+        ));
+    }
+
+    #[test]
+    fn projection_rect_matches_handles_negative_monitor_origin() {
+        // Monitor a sinistra del primario: la x negativa è un rect valido, non "fuori schermo".
+        assert!(projection_rect_matches(
+            (-2560, 0),
+            (2560, 1440),
+            (-2560, 0),
+            (2560, 1440)
+        ));
+        assert!(!projection_rect_matches(
+            (0, 0),
+            (2560, 1440),
+            (-2560, 0),
+            (2560, 1440)
+        ));
+    }
+
+    #[test]
+    fn projection_rect_matches_tolerates_dpi_rounding_at_150_percent() {
+        // 2560×1440 fisici a 150%: WebView2 può riportare 1–2 px di arrotondamento.
+        assert!(projection_rect_matches(
+            (-1920, 0),
+            (2560, 1441),
+            (-1920, 0),
+            (2560, 1440)
+        ));
+        // Rect LOGICO (1707×960) invece di quello fisico: non copre il monitor.
+        assert!(!projection_rect_matches(
+            (0, 0),
+            (1707, 960),
+            (0, 0),
+            (2560, 1440)
+        ));
+        // Oltre la tolleranza: differenza reale, non arrotondamento.
+        assert!(!projection_rect_matches(
+            (0, 0),
+            (1920, 1080),
+            (0, 0),
+            (1925, 1080)
+        ));
     }
 
     #[test]

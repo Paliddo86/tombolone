@@ -29,10 +29,12 @@ function Harness() {
         savingLogo={false}
         logoPreviewUrl={null}
         logoError={null}
+        saveError={null}
         onClose={() => setOpen(false)}
         onSave={() => {}}
         onChooseLogo={() => {}}
         onClearLogo={() => {}}
+        onDismissSaveError={() => {}}
         onNotifyError={() => {}}
       />
     </div>
@@ -86,23 +88,29 @@ describe("SettingsDrawer focus management", () => {
 function OpenDrawer({
   settings = DEFAULT_SETTINGS,
   onSave = () => {},
+  saving = false,
+  saveError = null,
 }: {
   settings?: typeof DEFAULT_SETTINGS;
   onSave?: (next: typeof DEFAULT_SETTINGS) => void;
+  saving?: boolean;
+  saveError?: string | null;
 }) {
   return (
     <SettingsDrawer
       open
       settings={settings}
       appVersion="0.1.0"
-      saving={false}
+      saving={saving}
       savingLogo={false}
       logoPreviewUrl={null}
       logoError={null}
+      saveError={saveError}
       onClose={() => {}}
       onSave={onSave}
       onChooseLogo={() => {}}
       onClearLogo={() => {}}
+      onDismissSaveError={() => {}}
       onNotifyError={() => {}}
     />
   );
@@ -147,6 +155,34 @@ describe("SettingsDrawer modalità proiezione", () => {
 
     expect(windowed.checked).toBe(true);
     expect(fullscreen.checked).toBe(false);
+  });
+
+  it("mostra l'errore di salvataggio con role=alert e mantiene la selezione del backend", () => {
+    render(<OpenDrawer saveError="Il salvataggio non ha risposto entro 15 secondi" />);
+
+    // Un solo posto per l'errore: il banner in cima al pannello (nessun blocco inline duplicato).
+    const alerts = screen.getAllByRole("alert");
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].textContent).toContain("Il salvataggio non ha risposto entro 15 secondi");
+    // Nessuno stato ottimistico: la selezione resta quella persistita.
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: /Schermo intero/ }).checked,
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: /Finestra ridimensionabile/ }).checked,
+    ).toBe(false);
+  });
+
+  it("con il salvataggio in corso disabilita i radio e mostra Salvataggio…", () => {
+    render(<OpenDrawer saving />);
+
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: /Schermo intero/ }).disabled,
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLInputElement>("radio", { name: /Finestra ridimensionabile/ }).disabled,
+    ).toBe(true);
+    screen.getByText("Salvataggio…");
   });
 });
 

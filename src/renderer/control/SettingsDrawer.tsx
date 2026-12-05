@@ -28,10 +28,13 @@ interface SettingsDrawerProps {
   savingLogo: boolean;
   logoPreviewUrl: string | null;
   logoError: string | null;
+  /** Errore dell'ultimo salvataggio impostazioni: mostrato solo nel banner in cima al pannello. */
+  saveError: string | null;
   onClose: () => void;
   onSave: (next: Settings) => void;
   onChooseLogo: () => void;
   onClearLogo: () => void;
+  onDismissSaveError: () => void;
   onNotifyError: (message: string) => void;
 }
 
@@ -47,10 +50,12 @@ export function SettingsDrawer({
   savingLogo,
   logoPreviewUrl,
   logoError,
+  saveError,
   onClose,
   onSave,
   onChooseLogo,
   onClearLogo,
+  onDismissSaveError,
   onNotifyError,
 }: SettingsDrawerProps) {
   const [tab, setTab] = useState<DrawerTab>("settings");
@@ -122,6 +127,22 @@ export function SettingsDrawer({
             ✕
           </button>
         </header>
+
+        {saveError && (
+          <div
+            className="mx-6 mt-4 flex items-start gap-3 rounded-[12px] border border-[var(--danger)] bg-[var(--panel-bg)] px-4 py-3 text-sm font-semibold text-[var(--danger)]"
+            role="alert"
+          >
+            <span className="flex-1">{saveError}</span>
+            <button
+              type="button"
+              className="text-xs underline underline-offset-2"
+              onClick={onDismissSaveError}
+            >
+              Chiudi avviso
+            </button>
+          </div>
+        )}
 
         <div className="flex gap-2 px-6 pt-4" role="tablist" aria-label="Sezioni">
           <button
@@ -268,6 +289,11 @@ export function SettingsDrawer({
                   Il cambio si applica subito: se la proiezione è aperta viene riaperta nella
                   modalità scelta (la partita non viene toccata).
                 </p>
+                {saving && (
+                  <p className="mt-2 text-xs font-semibold text-[var(--text-muted)]" role="status">
+                    Salvataggio…
+                  </p>
+                )}
 
                 <div className="mt-4 flex flex-col gap-2">
                   <label className="theme-option" data-selected={settings.show_title}>

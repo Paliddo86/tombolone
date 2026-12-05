@@ -6,6 +6,7 @@ mod logo;
 mod monitor;
 mod persist;
 mod settings;
+mod update;
 mod windows;
 
 use tauri::{Manager, WindowEvent};
@@ -53,6 +54,10 @@ fn clean_orphan_temporaries(directory: &std::path::Path) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Serve a `windows::run_on_main_thread`: i comandi IPC sincroni girano già sul thread
+    // principale e la creazione della proiezione non va rimandata all'event loop.
+    windows::remember_main_thread();
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -124,6 +129,7 @@ pub fn run() {
             commands::cmd_get_projection_status,
             commands::cmd_open_projection,
             commands::cmd_close_projection,
+            update::cmd_check_update,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

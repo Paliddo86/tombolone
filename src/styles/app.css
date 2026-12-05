@@ -491,6 +491,28 @@ button.cell:focus-visible {
 
 /* ---------- Toast ---------- */
 
+.toast-stack {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  /* Base 50: sopra il contenuto, sotto i dialoghi (60), così il ResetDialog resta in cima. */
+  z-index: 50;
+  display: flex;
+  width: min(360px, 90vw);
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+/* Drawer aperto (480px a destra): lo stack sale in alto e si sposta a sinistra del pannello,
+   restando sopra il backdrop (90) senza coprire header e controlli del drawer. */
+.toast-stack--beside-drawer {
+  top: 20px;
+  right: calc(min(480px, 100vw) + 20px);
+  bottom: auto;
+  z-index: 90;
+}
+
 .toast {
   border-radius: 12px;
   padding: 12px 16px;
@@ -518,6 +540,21 @@ button.cell:focus-visible {
 
 .toast-dismiss:hover {
   opacity: 1;
+}
+
+/* ---------- Banner aggiornamento ---------- */
+
+.update-notes summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brand);
+}
+
+.update-notes summary:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
 /* ---------- Dialog di conferma ---------- */

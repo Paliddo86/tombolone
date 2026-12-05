@@ -27,6 +27,7 @@ pub enum CommandError {
     Forbidden { message: String },
     InvalidSettings { message: String },
     InvalidLogo { message: String },
+    Update { message: String },
     Window { message: String },
     Internal { message: String },
 }

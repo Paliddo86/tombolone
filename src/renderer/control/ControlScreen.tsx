@@ -25,22 +25,26 @@ import { useLogo } from "../shared/useLogo";
 import { useSettings } from "../shared/useSettings";
 import { useTheme } from "../shared/useTheme";
 import { useToasts } from "../shared/useToasts";
+import { useUpdateCheck } from "../shared/useUpdateCheck";
 import { ActionBar } from "./ActionBar";
 import { LastSix } from "./LastSix";
 import { ResetDialog } from "./ResetDialog";
 import { SettingsDrawer } from "./SettingsDrawer";
+import { UpdateBanner } from "./UpdateBanner";
 
 export function ControlScreen() {
   const { state, applySnapshot } = useGameState();
   const { settings, applySettings } = useSettings();
   const { toasts, pushToast, dismissToast } = useToasts();
   const logoPreviewUrl = useLogo();
+  const { update, dismiss: dismissUpdate, skipVersion } = useUpdateCheck();
 
   const [projection, setProjection] = useState<ProjectionStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [savingLogo, setSavingLogo] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -115,7 +119,11 @@ export function ControlScreen() {
 
   const handleOpenProjection = useCallback(async () => {
     try {
-      setProjection(await openProjection());
+      const status = await openProjection();
+      setProjection(status);
+      // Il toast conferma che il comando ha funzionato: senza, un fallimento silenzioso di
+      // `show()` lasciava l'utente senza feedback.
+      if (status.open) pushToast("Proiezione aperta");
     } catch (error) {
       pushToast(commandErrorMessage(error), "error");
     }
@@ -138,11 +146,15 @@ export function ControlScreen() {
     async (next: Settings) => {
       if (savingSettings) return;
       setSavingSettings(true);
+      // Ogni tentativo riparte senza errore: un vecchio messaggio non deve sovrapporsi al nuovo.
+      setSaveError(null);
       try {
         applySettings(await setSettings(next));
         pushToast("Impostazioni salvate");
       } catch (error) {
-        pushToast(commandErrorMessage(error), "error");
+        const message = commandErrorMessage(error);
+        setSaveError(message);
+        pushToast(message, "error");
       } finally {
         setSavingSettings(false);
       }
@@ -151,6 +163,16 @@ export function ControlScreen() {
   );
 
   useTheme(settings.theme);
+
+  // Errore fantasma: un timeout seguito da un salvataggio riuscito (o la chiusura del pannello)
+  // non deve lasciare in cima al drawer un messaggio che non vale più.
+  useEffect(() => {
+    if (!settingsOpen) setSaveError(null);
+  }, [settingsOpen]);
+
+  useEffect(() => {
+    setSaveError(null);
+  }, [settings]);
 
   const handleChooseLogo = useCallback(async () => {
     if (savingLogo) return;
@@ -218,6 +240,10 @@ export function ControlScreen() {
         </button>
       </header>
 
+      {update && (
+        <UpdateBanner update={update} onDismiss={dismissUpdate} onSkipVersion={skipVersion} />
+      )}
+
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
         {/* Comandi e storico in una sola fascia: il tabellone prende tutta l'altezza che resta. */}
         <div className="flex shrink-0 flex-wrap items-center gap-4">
@@ -250,7 +276,7 @@ export function ControlScreen() {
       </footer>
       </div>
 
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      <ToastStack toasts={toasts} onDismiss={dismissToast} drawerOpen={settingsOpen} />
 
       <ResetDialog
         open={resetOpen}
@@ -266,10 +292,12 @@ export function ControlScreen() {
         savingLogo={savingLogo}
         logoPreviewUrl={logoPreviewUrl}
         logoError={logoError}
+        saveError={saveError}
         onClose={() => setSettingsOpen(false)}
         onSave={(next) => void handleSaveSettings(next)}
         onChooseLogo={() => void handleChooseLogo()}
         onClearLogo={() => void handleClearLogo()}
+        onDismissSaveError={() => setSaveError(null)}
         onNotifyError={(message) => pushToast(message, "error")}
       />
     </div>

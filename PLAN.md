@@ -221,7 +221,8 @@ pub fn open_projection(app: &tauri::AppHandle) -> tauri::Result<()> {
         .inner_size(size.width as f64 / sf, size.height as f64 / sf)
         .build()?;
 
-    win.set_fullscreen(true)?;       // Windows: fullscreen nativo
+    win.set_fullscreen(false)?;      // Windows: niente fullscreen nativo
+    win.set_always_on_top(true)?;    // ...ma sopra la taskbar, che è always-on-top
     win.show()?;                     // macOS: vedi 5.2, si usa il "cover"
     app.emit("projection://status", serde_json::json!({ "open": true }))?;
     Ok(())
@@ -249,7 +250,7 @@ schermo nero di transizione e rischio di finire sullo Space sbagliato. Strategia
 
 | OS | Comportamento |
 |---|---|
-| Windows | `decorations(false)` + `set_fullscreen(true)` (fallback: cover del rect monitor) |
+| Windows | `decorations(false)` + `set_always_on_top(true)` senza fullscreen nativo (il fullscreen nativo su una finestra borderless nata nascosta la rendeva invisibile o la collocava sul monitor sbagliato); copertura del rect monitor in unità fisiche |
 | macOS | `decorations(false)` + finestra posizionata/dimensionata **esattamente** al rect del monitor (`set_position`/`set_size` fisici), **senza** `set_fullscreen` |
 
 Alternativa macOS disponibile ma non default: `set_simple_fullscreen(true)` (non crea Space).
@@ -814,9 +815,9 @@ successiva **modalità finestra ridimensionabile** per la proiezione.
 
 | Suite | Comando | Risultato |
 |---|---|---|
-| Rust (unit) | `cd src-tauri && cargo test` | **76** test verdi |
+| Rust (unit) | `cd src-tauri && cargo test` | **99** test verdi |
 | Rust (lint) | `cargo clippy --all-targets -- -D warnings` | pulito |
-| Frontend (unit) | `npm test -- run` | **21** test verdi (4 file) |
+| Frontend (unit) | `npm test -- run` | **57** test verdi (9 file) |
 | Build frontend | `npm run build` | ok, `dist/index.html` + `dist/projection.html` |
 
 Copertura Rust: invarianti di gioco, restore/persistenza partita (`state.json` + `.bak`, debounce,
