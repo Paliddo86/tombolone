@@ -49,6 +49,16 @@ describe("CSS proiezione: banda header e palette", () => {
     expect(fallback).not.toContain("height: 78%");
   });
 
+  it("la proiezione ha palette propria: nero, tabellone bianco, estratte arancio", () => {
+    const root = rule(".projection-root");
+    expect(root).toContain("--projection-bg: #000000");
+    expect(root).toContain("--cell-bg: #ffffff");
+    expect(root).toContain("--cell-ink: #12160f");
+    expect(root).toContain("--drawn-bg: #f97316");
+    expect(root).toContain("--drawn-ink: #1a1207");
+    expect(root).toContain("--ring: #fdba74");
+  });
+
   it("il titolo può restringersi: flex 1 1 auto con min-width 0 (ellipsis)", () => {
     const title = rule(".projection-title");
     expect(title).toContain("flex: 1 1 auto");

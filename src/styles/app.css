@@ -219,6 +219,9 @@ button.cell:focus-visible {
 
 /* Layout a colonna: header e banner hanno altezza propria, il tabellone prende il resto.
    Flex (non grid) così 0, 1 o 2 figli in testa non lasciano righe vuote. */
+/* La proiezione ha una palette PROPRIA, indipendente dal tema scelto nel controllo:
+   sfondo nero, tabellone bianco, estratte arancio. I token sono sovrascritti in questo scope,
+   quindi il tema (classic/dark/high_contrast) resta valido solo per la finestra di controllo. */
 .projection-root {
   display: flex;
   height: 100%;
@@ -226,6 +229,22 @@ button.cell:focus-visible {
   overflow: hidden;
   background: var(--projection-bg);
   color: var(--text);
+
+  --projection-bg: #000000;
+  --projection-header-bg: #0a0a0a;
+  --text: #f5f5f4;
+  --text-muted: #d6d3d1;
+  --brand: #f97316;
+  --on-brand: #1a1207;
+  --accent: #f97316;
+  --ring: #fdba74;
+  --cell-bg: #ffffff;
+  --cell-ink: #12160f;
+  --cell-border: #a8a29e;
+  --drawn-bg: #f97316;
+  --drawn-ink: #1a1207;
+  --drawn-ring: #7c2d12;
+  --last-glow: rgb(249 115 22 / 55%);
 }
 
 /* Banda header: altezza DEFINITA (clamp) + overflow hidden. Senza overflow la riga cresceva
