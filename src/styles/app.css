@@ -228,31 +228,35 @@ button.cell:focus-visible {
   color: var(--text);
 }
 
+/* Banda header: altezza DEFINITA (clamp) + overflow hidden. Senza overflow la riga cresceva
+   sull'altezza intrinseca dell'immagine (1024 px) e titolo/logo finivano sopra il tabellone. */
 .projection-header {
-  display: grid;
+  display: flex;
   flex: 0 0 auto;
-  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: clamp(12px, 2vw, 48px);
-  height: clamp(80px, 13vh, 240px);
-  padding: 0 clamp(16px, 2.6vw, 64px);
+  justify-content: space-between;
+  gap: clamp(12px, 2vw, 40px);
+  height: clamp(56px, 9vh, 140px);
+  padding: 0 clamp(16px, 2.6vw, 48px);
+  overflow: hidden;
   background: var(--projection-header-bg);
   border-bottom: 2px solid var(--brand);
 }
 
-/* Varianti con un solo elemento: una colonna, niente spazio fantasma. */
+/* Varianti con un solo elemento: niente spazio fantasma a sinistra o a destra. */
 .projection-header--title-only {
-  grid-template-columns: minmax(0, 1fr);
+  justify-content: flex-start;
 }
 
 .projection-header--logo-only {
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: end;
+  justify-content: flex-end;
 }
 
 .projection-title {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
-  font-size: clamp(24px, 6.2vh, 120px);
+  font-size: clamp(20px, 4.6vh, 84px);
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.01em;
@@ -260,24 +264,29 @@ button.cell:focus-visible {
   white-space: nowrap;
 }
 
+/* Slot del logo: altezza 100% di un contenitore ad altezza definita, quindi il logo è sempre
+   dentro la banda. Nessuna percentuale su altezze indefinite. */
 .projection-logo-slot {
-  display: grid;
-  height: 70%;
-  max-width: 30vw;
-  place-items: center;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  height: 100%;
+  max-width: 24vw;
 }
 
 .projection-logo {
-  max-width: 30vw;
+  height: 100%;
+  width: auto;
   max-height: 100%;
+  max-width: 100%;
   object-fit: contain;
   image-rendering: auto;
 }
 
-/* Fallback: icona app, stessa identità di Dock/taskbar ma attenuata (era percepita come sfondo).
-   Il logo custom scelto dall'utente resta a piena opacità. */
+/* Fallback: icona app piccola a destra, attenuata. Il logo custom resta a piena opacità. */
 .projection-logo--app {
-  height: 78%;
+  height: clamp(28px, 5.2vh, 76px);
+  width: auto;
   opacity: 0.72;
   border-radius: 18%;
 }
