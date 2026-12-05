@@ -10,7 +10,7 @@ interface ActionBarProps {
 }
 
 /**
- * Azioni principali. Hit target ≥ 56 px e gap 12 px (PLAN §6.3).
+ * Azioni principali, in riga: hit target ≥ 56 px e gap 12 px (PLAN §6.3).
  * `Reset partita` non esegue nulla da solo: apre la conferma gestita dal genitore.
  */
 export function ActionBar({
@@ -24,10 +24,10 @@ export function ActionBar({
   busy,
 }: ActionBarProps) {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       <button
         type="button"
-        className="btn btn-primary w-full"
+        className="btn btn-primary"
         onClick={onOpenProjection}
         disabled={busy}
       >
@@ -35,13 +35,13 @@ export function ActionBar({
         Apri proiezione
       </button>
       {projectionOpen && (
-        <button type="button" className="btn btn-ghost w-full" onClick={onCloseProjection}>
+        <button type="button" className="btn btn-ghost" onClick={onCloseProjection}>
           Chiudi proiezione
         </button>
       )}
       <button
         type="button"
-        className="btn btn-secondary w-full"
+        className="btn btn-secondary"
         onClick={onUndo}
         disabled={busy || !canUndo}
       >
@@ -50,7 +50,7 @@ export function ActionBar({
       </button>
       <button
         type="button"
-        className="btn btn-danger w-full"
+        className="btn btn-danger"
         onClick={onReset}
         disabled={busy || !canReset}
       >

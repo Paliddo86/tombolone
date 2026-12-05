@@ -13,16 +13,16 @@ export function LastSix({ last6 }: LastSixProps) {
   const lastFilledIndex = last6.length - 1;
 
   return (
-    <section className="rounded-[18px] border border-[var(--panel-border)] bg-[var(--panel-bg)] p-4">
-      <header className="mb-3 flex items-baseline justify-between">
+    <section className="min-w-0 flex-1 rounded-[18px] border border-[var(--panel-border)] bg-[var(--panel-bg)] px-4 py-3">
+      <header className="mb-2 flex items-baseline justify-between">
         <h2 className="text-sm font-bold tracking-wide uppercase">Ultimi 6</h2>
         <span className="text-xs text-[var(--text-muted)]">uscita →</span>
       </header>
-      <ol className="grid grid-cols-3 gap-3">
+      <ol className="flex flex-wrap gap-2">
         {slots.map((value, index) => {
           const isLast = index === lastFilledIndex;
           return (
-            <li key={index}>
+            <li key={index} className="w-[68px]">
               <div
                 className="last-six-slot"
                 data-filled={value !== null}

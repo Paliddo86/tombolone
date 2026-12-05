@@ -26,7 +26,6 @@ import { useSettings } from "../shared/useSettings";
 import { useTheme } from "../shared/useTheme";
 import { useToasts } from "../shared/useToasts";
 import { ActionBar } from "./ActionBar";
-import { DrawForm } from "./DrawForm";
 import { LastSix } from "./LastSix";
 import { ResetDialog } from "./ResetDialog";
 import { SettingsDrawer } from "./SettingsDrawer";
@@ -130,17 +129,6 @@ export function ControlScreen() {
     }
   }, [pushToast]);
 
-  const handleDrawSubmit = useCallback(
-    (n: number | null) => {
-      if (n === null) {
-        pushToast("Digita un numero da 1 a 90", "error");
-        return;
-      }
-      void mutate(() => draw(n));
-    },
-    [mutate, pushToast],
-  );
-
   const handleResetConfirm = useCallback(async () => {
     setResetOpen(false);
     await mutate(reset, "Partita azzerata");
@@ -230,17 +218,9 @@ export function ControlScreen() {
         </button>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-1">
-        <main className="min-h-0 rounded-[18px] border border-[var(--panel-border)] bg-[var(--panel-bg)] p-3">
-          <NumberBoard
-            drawn={state.drawn}
-            lastDrawn={lastDrawn}
-            variant="control"
-            onSelect={(n) => void mutate(() => draw(n))}
-          />
-        </main>
-
-        <aside className="flex min-h-0 flex-col gap-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 p-4">
+        {/* Comandi e storico in una sola fascia: il tabellone prende tutta l'altezza che resta. */}
+        <div className="flex shrink-0 flex-wrap items-center gap-4">
           <ActionBar
             onOpenProjection={() => void handleOpenProjection()}
             onCloseProjection={() => void handleCloseProjection()}
@@ -251,14 +231,22 @@ export function ControlScreen() {
             canReset={hasDrawnNumbers}
             busy={busy}
           />
-          <DrawForm onSubmit={handleDrawSubmit} disabled={busy} />
           <LastSix last6={state.last6} />
-        </aside>
+        </div>
+
+        <main className="min-h-0 flex-1 rounded-[18px] border border-[var(--panel-border)] bg-[var(--panel-bg)] p-3">
+          <NumberBoard
+            drawn={state.drawn}
+            lastDrawn={lastDrawn}
+            variant="control"
+            onSelect={(n) => void mutate(() => draw(n))}
+          />
+        </main>
       </div>
 
       <footer className="flex shrink-0 items-center gap-4 border-t border-[var(--panel-border)] px-6 py-2 text-xs text-[var(--text-muted)]">
         <span>{projectionLabel(projection)}</span>
-        <span className="ml-auto">Digita un numero e premi Invio per estrarre</span>
+        <span className="ml-auto">Clicca un numero del tabellone per estrarlo</span>
       </footer>
       </div>
 
