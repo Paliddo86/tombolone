@@ -126,10 +126,12 @@ body {
 
 .cell {
   /* `aspect-ratio` è la guardia: la dimensione vera arriva da `--cell` calcolata in px. */
-  position: relative;
   aspect-ratio: 1;
-  display: grid;
-  place-items: center;
+  /* Centratura esplicita: flex + line-height 1 rendono il glifo centrato sia in altezza sia in
+     larghezza, senza dipendere dal box di riga del font (ascendenti/discendenti asimmetrici). */
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
   padding: 0;
   border: 1px solid var(--cell-border);
@@ -139,18 +141,24 @@ body {
   font: inherit;
   font-weight: 800;
   line-height: 1;
+  box-sizing: border-box;
 }
 
 .cell > span {
+  display: block;
   font-size: var(--digit);
+  line-height: 1;
+  /* Compensazione ottica sub-pixel (in em, quindi costante al variare della cella). */
+  transform: translateY(0.01em);
 }
 
-/* Estratto: riempimento + bordo spesso + spunta + trama. Mai il solo colore. */
+/* Estratto: riempimento invertito + bordo spesso + trama + sottolineatura del numero.
+   Quattro segnali, due dei quali non cromatici (trama e sottolineatura). Nessuna spunta. */
 .cell[data-drawn="true"] {
   background-color: var(--drawn-bg);
   background-image: repeating-linear-gradient(
     45deg,
-    rgb(255 255 255 / 7%) 0 6px,
+    rgb(255 255 255 / 12%) 0 6px,
     transparent 6px 12px
   );
   border-color: var(--drawn-ring);
@@ -158,14 +166,10 @@ body {
   color: var(--drawn-ink);
 }
 
-.cell[data-drawn="true"]::after {
-  content: "✓";
-  position: absolute;
-  top: 2px;
-  right: 5px;
-  font-size: calc(var(--digit) * 0.4);
-  line-height: 1;
-  color: var(--drawn-ink);
+.cell[data-drawn="true"] > span {
+  text-decoration: underline;
+  text-decoration-thickness: 0.1em;
+  text-underline-offset: 0.22em;
 }
 
 /* Ultimo estratto: anello esterno, visibile anche in scala di grigi. */
