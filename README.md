@@ -1,162 +1,267 @@
 # Tombolone
 
-Tabellone di tombola **offline** (numeri 1–90) per macOS e Windows: una finestra di **controllo** per
-estrarre i numeri e una finestra di **proiezione** a schermo pieno per il secondo monitor o il
-proiettore.
+Tabellone di tombola **desktop e offline** (numeri 1–90) con doppia finestra: **controllo** per
+estrarre i numeri e **proiezione** a schermo pieno su secondo monitor o proiettore.
 
-Stack: **Tauri v2 (Rust) + React 19 + TypeScript + Vite + Tailwind CSS 4**.
-Piano completo e decisioni di progetto: [`PLAN.md`](./PLAN.md).
+![versione](https://img.shields.io/badge/versione-0.1.0-0E6B46)
+![piattaforme](https://img.shields.io/badge/piattaforme-macOS%20%7C%20Windows-18241F)
+![licenza](https://img.shields.io/badge/licenza-tutti%20i%20diritti%20riservati-C0392B)
+![offline](https://img.shields.io/badge/rete-nessuna%20richiesta-E8B33A)
 
-Stato: fasi 0–7 completate (scaffold, due finestre, stato e IPC, UI controllo, proiezione, logo/tema,
-icona, packaging/CI). QA finale in Fase 8.
+> Stato: **beta utilizzabile** (v0.1.0). Funziona su macOS (Intel e Apple Silicon) e Windows;
+> l'app non è firmata né notarizzata.
 
-## Prerequisiti
+## A cosa serve
 
-macOS:
+Una sala parrocchiale, una festa, una tombolata di paese: serve un tabellone leggibile da lontano,
+un modo rapido per estrarre i numeri, e la certezza che nessuno debba ricominciare perché il
+computer si è chiuso per sbaglio. Tombolone fa questo e nient'altro: nessun account, nessuna rete,
+nessun dato che esce dal computer.
 
-- Xcode Command Line Tools — `xcode-select --install` (verifica: `xcode-select -p`)
-- Rust stabile ≥ 1.77 — `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y`,
-  poi `source "$HOME/.cargo/env"`
-- Node 22 + npm 10
+## Come funziona
 
-Windows (build nativa o CI):
+Due finestre, un solo stato:
 
-- Rust MSVC (`rustup` con target `x86_64-pc-windows-msvc`)
-- Build Tools for Visual Studio con workload "Desktop development with C++" (linker MSVC)
-- WebView2 Runtime (preinstallato su Windows 10 aggiornato / 11)
-- Node 22 + npm
+1. **Controllo** (monitor principale): il tabellone 1–90 su cui fai click o digiti il numero,
+   i comandi (`Annulla ultima`, `Reset partita`), gli **ultimi 6** estratti e le impostazioni.
+2. **Proiezione** (secondo monitor o proiettore): banda in alto con titolo personalizzato e logo,
+   sotto il tabellone gigante. È di **sola lettura**: un tocco accidentale sul proiettore non cambia
+   nulla. Ogni estrazione compare su entrambe le finestre in tempo reale.
+
+## Funzionalità
+
+- **Tabellone 1–90** in griglia 10×9 con **celle quadrate** che si ridimensionano insieme alla
+  finestra: nessuno scroll, numeri centrati, cifre grandi.
+- **Estrazione** con click sulla cella oppure digitando il numero e premendo Invio.
+- **Numeri estratti evidenziati in modo permanente**, con stato leggibile anche senza distinguere i
+  colori (riempimento + bordo spesso + spunta + trama); l'ultimo estratto ha un anello luminoso.
+- **Annulla ultima** estrazione e **Reset partita** con conferma in-app (niente `confirm()` del
+  browser), con focus trap e chiusura con Esc.
+- **Storico ultimi 6** numeri in ordine di uscita, con il più recente evidenziato e placeholder per
+  gli slot vuoti.
+- **Finestra di proiezione** su monitor secondario in modalità borderless a copertura totale,
+  oppure in **modalità finestra ridimensionabile** (decorazioni di sistema, minimo 800×600):
+  la scelta si fa dalle impostazioni e si applica subito.
+- **Titolo personalizzabile e logo custom** nella banda in alto della proiezione: il logo sta in una
+  riga dedicata e **non copre mai il tabellone** (ellipsis sul titolo lungo, `object-fit: contain`
+  sul logo).
+- **Tre temi** (Classica, Scura, Alto contrasto) applicati in modo coerente a controllo e proiezione.
+- **Persistenza automatica della partita**: chiudendo l'app e riaprendola i numeri estratti sono
+  ancora lì (salvataggio con debounce 200 ms, flush su chiusura).
+- **Impostazioni persistenti**: titolo, logo, tema, modalità proiezione.
+- **Scheda Informazioni / Crediti** in sola lettura (autore, versione, stack, licenza).
+- **Tutto offline**: nessuna richiesta di rete, nessun servizio esterno, nessuna telemetria.
+
+## Installazione (utente finale)
+
+### macOS
+
+1. Scarica `Tombolone_<versione>_x64.dmg` (Intel) o `..._aarch64.dmg` (Apple Silicon).
+2. Apri il `.dmg` e trascina **Tombolone** in *Applicazioni*.
+3. Al primo avvio macOS può bloccare l'app perché **non è firmata né notarizzata**:
+   - `clic destro sull'app → Apri → Apri`, oppure
+   - da Terminale: `xattr -dr com.apple.quarantine /Applications/Tombolone.app`
+
+### Windows
+
+1. Scarica l'installer **NSIS** (`.exe`) o **MSI** (`.msi`) prodotto dalla CI.
+2. Esegui l'installer: installazione per utente corrente, nessun privilegio di amministratore.
+3. Richiede **WebView2 Runtime**, già presente su Windows 10 aggiornato e Windows 11; se manca,
+   l'installer NSIS lo scarica.
+4. Se SmartScreen avvisa (build non firmata): *Ulteriori informazioni → Esegui comunque*.
 
 ## Sviluppo
 
-```bash
-npm install            # dipendenze frontend (include sharp per l'icona)
-npm run tauri dev      # app desktop con hot reload (Vite su http://localhost:1420)
-npm run dev            # solo frontend nel browser (senza IPC Tauri)
-npm run build          # tsc + vite build -> dist/
-```
+Prerequisiti:
 
-## Build locale (macOS)
-
-Questa macchina di sviluppo è **Intel**: il target corretto è `x86_64-apple-darwin`.
+- **Node 22+** e npm
+- **Rust stable** (`rustup`), con `cargo` nel PATH
+- **macOS**: Xcode Command Line Tools (`xcode-select --install`)
+- **Windows**: Build Tools for Visual Studio con workload *Desktop development with C++* (linker
+  MSVC) e WebView2 Runtime
 
 ```bash
-npm run tauri build -- --target x86_64-apple-darwin --bundles dmg
+npm install            # dipendenze frontend (include sharp per rigenerare l'icona)
+npm run tauri dev      # app desktop con hot reload
+npm run test:run       # test frontend (Vitest)
+cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings
+npm run build          # type-check + build del frontend (dist/)
 ```
 
-- Solo `.app` (più rapido, senza creare il dmg): `npm run tauri build -- --bundles app`
-- Su Apple Silicon usare `aarch64-apple-darwin` (o `universal-apple-darwin`, che richiede entrambi
-  i target installati con `rustup target add`).
+Comandi utili:
 
-Artefatti (percorsi relativi al repo):
+| Comando | Cosa fa |
+|---|---|
+| `npm run dev` | solo frontend nel browser, senza IPC Tauri |
+| `npm run make-icon` | rigenera `assets/icon/app-icon.png` dall'SVG |
+| `npm run tauri icon assets/icon/app-icon.png` | rigenera `src-tauri/icons/*` |
+| `npm run build:mac` | build macOS completa (`.app` + `.dmg`) in `build/mac/` |
+| `npm run build:win` | build Windows completa (NSIS + MSI) in `build/windows/` — **solo su Windows** |
+
+## Build e artefatti
+
+### macOS (`npm run build:mac`)
+
+Lo script `scripts/build-mac.sh` fa tutto: rileva l'architettura (`uname -m` →
+`x86_64-apple-darwin` o `aarch64-apple-darwin`), compila il frontend, compila l'app release,
+applica una **firma ad-hoc**, crea il **DMG senza Finder** (`hdiutil` con staging e symlink
+`/Applications`) e copia gli artefatti con nomi stabili in `build/mac/` (cartella **ignorata da git**).
+
+```bash
+npm run build:mac
+```
+
+| Artefatto | Percorso | Note |
+|---|---|---|
+| App macOS | `build/mac/Tombolone.app` | copia dell'app firmata ad-hoc |
+| DMG macOS | `build/mac/Tombolone_<versione>_<arch>.dmg` | `arch` = `x64` o `aarch64` |
+
+I bundle grezzi restano anche in `src-tauri/target/<target>/release/bundle/`:
 
 | Artefatto | Percorso |
 |---|---|
 | App macOS | `src-tauri/target/<target>/release/bundle/macos/Tombolone.app` |
-| DMG macOS | `src-tauri/target/<target>/release/bundle/dmg/*.dmg` |
+| DMG macOS (creato da Tauri) | `src-tauri/target/<target>/release/bundle/dmg/*.dmg` |
 | Installer Windows (NSIS) | `src-tauri/target/<target>/release/bundle/nsis/*.exe` |
 | Installer Windows (MSI) | `src-tauri/target/<target>/release/bundle/msi/*.msi` |
 
-Senza `--target` gli artefatti finiscono in `src-tauri/target/release/bundle/`.
-
-Nota: la creazione del **DMG** usa AppleScript per impaginare la finestra del Finder. In una sessione
-senza Finder interattivo (agente/CI locale, permessi automazione negati) può fallire con
-`execution error: Finder ha trovato un errore: Tempo di attesa AppleEvent scaduto. (-1712)`:
-in quel caso usare `--bundles app` in locale e lasciare il DMG alla CI.
-
-Workaround locale senza Finder (DMG non impaginato, ma valido e distribuibile):
+Comandi manuali equivalenti (senza script):
 
 ```bash
-APP=src-tauri/target/x86_64-apple-darwin/release/bundle/macos/Tombolone.app
-STAGE=$(mktemp -d) && cp -R "$APP" "$STAGE/" && ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "Tombolone" -srcfolder "$STAGE" -ov -format UDZO \
-  src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/Tombolone_0.1.0_x64.dmg
-rm -rf "$STAGE"
+npm run tauri build -- --target x86_64-apple-darwin --bundles app   # .app (veloce)
+npm run tauri build -- --target aarch64-apple-darwin --bundles app  # Apple Silicon
 ```
 
-L'app prodotta non è firmata: per l'uso locale si può applicare una firma ad-hoc
-`codesign --force --deep -s - <app>`; per distribuirla serve firma Developer ID + notarizzazione.
+`--bundles dmg` di Tauri usa AppleScript per impaginare la finestra del Finder e fallisce in sessioni
+senza Finder interattivo (`AppleEvent timeout -1712`): per questo lo script `build:mac` crea il DMG
+con `hdiutil` e produce un'immagine valida (senza sfondo personalizzato).
 
-## Build Windows
+### Windows (`npm run build:win` oppure CI)
 
-Non si fa cross-compile da macOS: la build Windows gira in CI
-([`.github/workflows/build.yml`](./.github/workflows/build.yml), runner `windows-latest`) e produce
-`nsis` + `msi`. Trigger: push di un tag `v*` (crea una release draft) oppure avvio manuale
-(`workflow_dispatch`, solo artifact).
+Non c'è cross-compile: la build Windows richiede la toolchain MSVC nativa, quindi va eseguita **su
+Windows** (o lasciata alla CI). Due modi:
 
-Firma e notarizzazione sono **opzionali**: senza secret la build è non firmata (Gatekeeper: click
-destro → Apri; SmartScreen: "Ulteriori informazioni"). I secret per firmare sono documentati nel
-workflow.
+1. **Script locale su Windows** — `scripts/build-windows.ps1` (doppio click su
+   `scripts/build-windows.bat` se preferisci):
 
-## Personalizzazione
+   ```powershell
+   npm run build:win
+   # equivalente: powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
+   ```
 
-- **Titolo della proiezione**: Impostazioni → tab *Impostazioni* → campo titolo → *Salva titolo*
-  (max 80 caratteri, persistito in `settings.json`).
-- **Logo**: Impostazioni → *Scegli logo…* (PNG/JPG/WEBP, max 8 MB). Il file viene normalizzato a
-  1024 px sul lato lungo e salvato come `logo.png` nella directory di configurazione dell'app;
-  *Usa logo applicazione* ripristina l'icona.
-- **Tema**: Classica / Scura / Alto contrasto, applicato a controllo e proiezione.
-- **Modalità proiezione**: Impostazioni → *Proiezione* → **Schermo intero (copre il monitor)**
-  (default: borderless a copertura totale del monitor scelto) oppure **Finestra ridimensionabile**
-  (decorazioni di sistema, spostabile e ridimensionabile, si apre al 70% del monitor scelto con
-  minimo 800×600). Il cambio si applica subito: se la proiezione è aperta viene riaperta nella nuova
-  modalità, senza toccare la partita. In modalità finestra il tabellone si ricalcola restando
-  quadrato e leggibile (cifre con floor 16 px, mai scroll).
-- **Proiezione**: "Apri proiezione" / "Chiudi proiezione" dal pannello azioni; la chiusura manuale
-  della finestra di proiezione aggiorna lo stato nel controllo e il footer mostra la modalità attiva.
-- **Informazioni e crediti**: tab *Informazioni* (dati autore in sola lettura).
+   Lo script verifica Node 22+, `cargo`/`rustc` e `node_modules` (esegue `npm ci` se manca), lancia
+   `npm run build` e `npm run tauri build -- --bundles nsis,msi`, poi copia gli artefatti prodotti
+   dal bundler in `build/windows/` (ignorata da git) e stampa percorsi e dimensioni.
 
-File di configurazione:
+   Requisiti: **Visual Studio Build Tools** con workload *Desktop development with C++* (linker
+   MSVC), Rust con target `x86_64-pc-windows-msvc`, **WebView2 Runtime** per eseguire l'app.
 
-- macOS: `~/Library/Application Support/it.tombolone.app/settings.json`
-- Windows: `%APPDATA%\it.tombolone.app\settings.json`
+2. **CI** — GitHub Actions ([`.github/workflows/build.yml`](./.github/workflows/build.yml), runner
+   `windows-latest`) produce gli stessi `nsis` + `msi` e li allega come artifact. Trigger: push di un
+   tag `v*` (release draft) oppure avvio manuale (`workflow_dispatch`, solo artifact). Firma e
+   notarizzazione sono opzionali e si attivano con i secret documentati nel workflow.
 
-## Icona
+| Artefatto | Percorso |
+|---|---|
+| Installer NSIS | `build/windows/<nome prodotto dal bundler>.exe` |
+| Installer MSI | `build/windows/<nome prodotto dal bundler>.msi` |
 
-Pipeline riproducibile (sorgente SVG → PNG 1024 → set Tauri):
+I nomi non sono inventati: lo script prende i file reali da
+`src-tauri/target/.../release/bundle/nsis` e `.../msi` e li copia così come sono (tipicamente
+`Tombolone_<versione>_x64-setup.exe` per NSIS e `Tombolone_<versione>_x64_<lingua>.msi` per WiX,
+dove la lingua segue `bundle.windows.wix.language` in `tauri.conf.json`).
 
-```bash
-npm run make-icon                        # assets/icon/app-icon.svg -> assets/icon/app-icon.png
-npm run tauri icon assets/icon/app-icon.png   # rigenera src-tauri/icons/*
-```
+## Uso rapido
 
-L'icona è usata anche come logo di fallback nella proiezione (`src/assets/app-icon.png`).
+1. Apri **Tombolone**.
+2. Click su un numero (o digita il numero e premi Invio) per estrarlo.
+3. Premi **Apri proiezione** e trascina la finestra sul proiettore/secondo monitor.
+4. Le impostazioni (titolo, logo, tema, modalità) stanno dietro il bottone **Impostazioni**.
+5. A fine partita **Reset partita** (chiede conferma); alla riapertura la partita è ancora lì.
 
-## Test e controlli
+## Dove sono i dati
 
-```bash
-cd src-tauri && cargo test          # 58 test: gioco, persistenza, impostazioni, logo, comandi
-cd src-tauri && cargo clippy --all-targets -- -D warnings
-npm test -- run                     # 15 test frontend (Vitest)
-npm run build                       # type-check + build frontend
-```
+Tutto in locale, nella directory di configurazione dell'app:
 
-## Stato partita e file locali
-
-La partita è **persistita** in `state.json` (debounce 200 ms) con copia `state.json.bak`: chiudendo
-l'app i numeri estratti vengono ripristinati al riavvio; il flush è sincrono su chiusura finestra e
-su uscita dall'app. Un `kill -9` può perdere al massimo gli ultimi 200 ms di estrazioni.
-
-Directory di configurazione (titolo, logo, tema, partita):
+| File | Contenuto |
+|---|---|
+| `settings.json` | titolo, logo, tema, modalità proiezione, dati autore |
+| `state.json` | partita corrente (numeri estratti in ordine, revisione) |
+| `state.json.bak` | copia di sicurezza della partita precedente |
+| `logo.png` | logo normalizzato (max 1024 px lato lungo) |
 
 - macOS: `~/Library/Application Support/it.tombolone.app/`
 - Windows: `%APPDATA%\it.tombolone.app\`
 
-## Limiti noti (v1)
+Per ripartire da zero basta chiudere l'app e cancellare `state.json` (la partita) o l'intera
+cartella (anche le impostazioni).
 
-- Su macOS la proiezione è una finestra borderless a copertura del monitor: la **menu bar resta
-  visibile** (evita di creare un nuovo Space, che su proiettore causa schermo nero).
-- In modalità **schermo intero** con un solo monitor la proiezione si apre in finestra 1280×720 e
-  mostra un banner informativo; in modalità finestra si apre al 70% del monitor primario.
-- In modalità **finestra ridimensionabile** la finestra di proiezione ha le decorazioni di sistema
-  (barra del titolo e bordi): non copre la menu bar e non è pensata per il proiettore a schermo pieno.
-- Build non firmate: Gatekeeper/SmartScreen mostrano l'avviso standard al primo avvio.
-- Windows non è stato eseguito in locale: build e installer sono demandati alla CI.
-- Secondo monitor reale e scaling DPI 125/150% non testati (macchina con un solo schermo).
-- Creazione del DMG solo da sessione con Finder interattivo (in automazione fallisce con
-  AppleEvent timeout); in CI funziona.
-- Nessun test end-to-end del browser: la copertura automatica è Rust + unit test frontend (Vitest);
-  la UI si verifica a mano.
+## Architettura in breve
+
+- **Tauri v2 + React 19 + TypeScript + Vite + Tailwind CSS 4**; nessun browser imbarcato, si usa la
+  webview di sistema (WebKit su macOS, WebView2 su Windows).
+- Lo **stato autoritativo vive in Rust** (`Mutex<GameState>` gestito da Tauri): i renderer non sono
+  mai fonte di verità. Ogni mutazione incrementa una revisione monotona e viene trasmessa con
+  l'evento `game:state` a tutte le webview.
+- La **proiezione è di sola lettura**: il backend rifiuta i comandi di mutazione che arrivano da una
+  finestra diversa da `main`.
+- Comandi IPC tipizzati: `cmd_get_state`, `cmd_draw`, `cmd_undo`, `cmd_reset`, `cmd_get_settings`,
+  `cmd_set_settings`, `cmd_set_logo`, `cmd_clear_logo`, `cmd_read_logo_data_url`,
+  `cmd_get_projection_status`, `cmd_open_projection`, `cmd_close_projection`.
+- Persistenza: JSON con **scrittura atomica** (`*.tmp` + `rename`), backup `.bak` per la partita,
+  lettura tollerante (file corrotto → default, mai panic).
+- Il piano completo (decisioni, rischi, fasi) è in [`PLAN.md`](./PLAN.md).
+
+## Test e qualità
+
+| Suite | Comando | Stato |
+|---|---|---|
+| Rust (unit) | `cd src-tauri && cargo test` | **76** test verdi |
+| Rust (lint) | `cargo clippy --all-targets -- -D warnings` | pulito |
+| Frontend (unit) | `npm run test:run` | **21** test verdi (4 file) |
+| Build frontend | `npm run build` | ok, `dist/index.html` + `dist/projection.html` |
+
+Copertura: invarianti di gioco e revisione, persistenza partita (roundtrip, corruzione, backup,
+debounce, nessun `.tmp` residuo), impostazioni (validazione, retrocompatibilità, modalità
+proiezione), logo (validazione, resize, data URL, orfani, rollback), selezione monitor e geometria
+della finestra, comandi IPC; lato frontend tipi/helper di gioco, parsing dell'input, validazione
+`mailto:`/`https:`, focus trap del drawer (jsdom) e form impostazioni.
+
+## Limiti noti
+
+- **App non firmata né notarizzata**: Gatekeeper/SmartScreen mostrano l'avviso standard al primo
+  avvio (istruzioni sopra).
+- **macOS fullscreen**: la proiezione è una finestra borderless a copertura del monitor, quindi la
+  **menu bar resta visibile**. È una scelta: il fullscreen nativo crea un nuovo *Space* e sul
+  proiettore può causare schermo nero. Con un solo monitor la modalità schermo intero ripiega su una
+  finestra 1280×720 con banner informativo.
+- **DMG**: in automazione (senza Finder interattivo) il bundler di Tauri non riesce a impaginare
+  l'immagine (`AppleEvent timeout -1712`); `npm run build:mac` lo crea comunque con `hdiutil`
+  (immagine valida, senza sfondo personalizzato).
+- **Salvataggio con debounce 200 ms**: una chiusura normale non perde nulla, ma un `kill -9`/crash
+  può perdere l'ultima estrazione (o le ultime, se ravvicinate entro 200 ms).
+- **Nessuna sincronizzazione multi-posto**: due computer non condividono la partita.
+- **Windows non testato manualmente** su hardware reale: build e installer sono validati dalla CI.
+- Secondo monitor reale e scaling DPI 125/150% non testati in sviluppo.
+- Nessun test end-to-end del webview: la UI è verificata a mano.
+
+## Screenshot
+
+<!-- TODO: aggiungere screenshot di controllo e proiezione (assets/screenshots/) -->
+
+_Sezione da completare: nessuno screenshot inventato._
+
+## Crediti
+
+- **Sviluppatore**: Paliddo86
+- **Anno**: 2026
+- **Email**: _da aggiungere_
+- **Sito / GitHub**: _da aggiungere_
+
+I campi vuoti restano tali (nessun link rotto) e sono mostrati come `—` nella scheda
+*Informazioni* dell'app; si compilano in `src-tauri/src/settings.rs` (`AuthorInfo::default`).
 
 ## Licenza
 
-Tutti i diritti riservati (© 2026 Paliddo86).
+**Tutti i diritti riservati** (© 2026 Paliddo86). Il progetto non è distribuito con una licenza
+open source: se in futuro si vorrà pubblicarlo, aggiungere un file `LICENSE` e indicarlo qui.

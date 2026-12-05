@@ -839,11 +839,24 @@ Limite noto: in modalità finestra la proiezione ha le decorazioni di sistema (b
 bordi) e non copre la menu bar; il tabellone resta quadrato e senza scroll, con floor delle cifre a
 16 px (sotto quella soglia il testo verrebbe tagliato dalla cella, non scrollato).
 
+**Build locali**
+
+- macOS: `npm run build:mac` → `scripts/build-mac.sh` (architettura rilevata da `uname -m`, frontend,
+  app release, firma ad-hoc `codesign -s -`, DMG con `hdiutil` e symlink `/Applications`, senza
+  AppleScript/Finder). Artefatti stabili in **`build/mac/`** (`Tombolone.app`,
+  `Tombolone_<versione>_<arch>.dmg`) — cartella ignorata da git.
+- Windows: `npm run build:win` → `scripts/build-windows.ps1` (solo Windows, nessun cross-compile;
+  verifica Node 22+/cargo/rustc e `node_modules`, `npm run build` + `tauri build --bundles nsis,msi`,
+  copia gli artefatti reali del bundler in **`build/windows/`**). Su macOS la build Windows resta
+  demandata alla CI.
+
 **Artefatti**
 
 | Artefatto | Percorso | Peso |
 |---|---|---|
-| App macOS (x86_64) | `src-tauri/target/x86_64-apple-darwin/release/bundle/macos/Tombolone.app` | 5,50 MiB |
+| App macOS (x86_64) | `src-tauri/target/x86_64-apple-darwin/release/bundle/macos/Tombolone.app` | 5,53 MiB |
+| App + DMG pronti | `build/mac/Tombolone.app`, `build/mac/Tombolone_0.1.0_x64.dmg` | 5,6 MB / 3,0 MB |
+| Windows (CI o `build:win`) | `build/windows/*.exe`, `build/windows/*.msi` | — |
 | Icone | `src-tauri/icons/` (17 file, `icon.icns` 108 KB, `icon.ico` 6 risoluzioni) | 264 KB |
 | Icona sorgente | `assets/icon/app-icon.svg` + `app-icon.png` (1024×1024) | — |
 

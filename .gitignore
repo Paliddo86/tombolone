@@ -9,6 +9,12 @@ coverage/
 src-tauri/target/
 src-tauri/gen/schemas/
 
+# Artefatti di build locali (npm run build:mac)
+build/
+
+# Immagini disco temporanee del bundler (rw.*.dmg)
+rw.*.dmg
+
 # Sistema e log
 .DS_Store
 *.log

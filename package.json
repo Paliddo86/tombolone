@@ -11,7 +11,9 @@
     "tauri": "tauri",
     "make-icon": "node scripts/make-icon.mjs",
     "test": "vitest",
-    "test:run": "vitest run"
+    "test:run": "vitest run",
+    "build:mac": "bash scripts/build-mac.sh",
+    "build:win": "powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
