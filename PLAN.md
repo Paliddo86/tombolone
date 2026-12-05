@@ -874,6 +874,7 @@ Terminal: in sessione senza Finder la creazione del DMG fallisce con AppleEvent 
 - Su macOS la proiezione borderless lascia visibile la **menu bar** (scelta per non creare uno Space).
 - Nessun test E2E del webview: la UI è verificata manualmente via accessibility scripting.
 - `console.error` nel webview non strumentato (nessun aggregatore di log lato frontend).
-- Licenza: "Tutti i diritti riservati" nei crediti, nessun file `LICENSE` nel repo.
+- Licenza: **PolyForm Noncommercial 1.0.0** (`LICENSE` nella root, SPDX in `package.json` e
+  `Cargo.toml`, etichetta "uso non commerciale" nella scheda Informazioni).
 - Persistenza: `state.json` con debounce 200 ms + flush su `CloseRequested`/`RunEvent::Exit`; un
   `kill -9` può perdere fino agli ultimi 200 ms di estrazioni.

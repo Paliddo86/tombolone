@@ -21,6 +21,10 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
+/** Riga di licenza obbligatoria in coda alle note (doppia licenza: commerciale su richiesta). */
+const LICENSE_LINE =
+  "Licenza: PolyForm Noncommercial 1.0.0 — vietato l'uso commerciale.";
+
 function fail(message) {
   console.error(`Errore: ${message}`);
   process.exit(1);
@@ -180,6 +184,11 @@ function main() {
 
   if (groups.ALTRO.length > 0) {
     body += ["", "### Altri commit", renderList(groups.ALTRO, "")].join("\n");
+  }
+
+  // Riga di licenza sempre presente in coda, anche se il template non la contiene.
+  if (!body.includes(LICENSE_LINE)) {
+    body += ["", "### Licenza", LICENSE_LINE].join("\n");
   }
 
   if (options.output) {

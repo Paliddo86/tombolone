@@ -16,7 +16,7 @@ import {
 } from "../../shared/settings";
 
 const STACK_LABEL = "Tauri v2 + React";
-const LICENSE_LABEL = "Tutti i diritti riservati";
+const LICENSE_LABEL = "PolyForm Noncommercial 1.0.0 (uso non commerciale)";
 
 type DrawerTab = "settings" | "info";
 

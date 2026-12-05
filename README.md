@@ -5,7 +5,7 @@ estrarre i numeri e **proiezione** a schermo pieno su secondo monitor o proietto
 
 ![versione](https://img.shields.io/badge/versione-0.1.0-0E6B46)
 ![piattaforme](https://img.shields.io/badge/piattaforme-macOS%20%7C%20Windows-18241F)
-![licenza](https://img.shields.io/badge/licenza-tutti%20i%20diritti%20riservati-C0392B)
+![licenza](https://img.shields.io/badge/licenza-PolyForm%20Noncommercial%201.0.0-C2410C)
 ![offline](https://img.shields.io/badge/rete-nessuna%20richiesta-E8B33A)
 
 > Stato: **beta utilizzabile** (v0.1.0). Funziona su macOS (Intel e Apple Silicon) e Windows;
@@ -335,5 +335,34 @@ I campi vuoti restano tali (nessun link rotto) e sono mostrati come `—` nella 
 
 ## Licenza
 
-**Tutti i diritti riservati** (© 2026 Paliddo86). Il progetto non è distribuito con una licenza
-open source: se in futuro si vorrà pubblicarlo, aggiungere un file `LICENSE` e indicarlo qui.
+**PolyForm Noncommercial License 1.0.0** — SPDX: `PolyForm-Noncommercial-1.0.0`
+(© 2026 Paliddo86). Testo integrale in [`LICENSE`](./LICENSE); descrizione ufficiale su
+[polyformproject.org](https://polyformproject.org/licenses/noncommercial/1.0.0).
+
+**Cosa puoi fare**
+
+- usare l'app **gratuitamente** per tombolate personali, familiari, di associazioni, parrocchie,
+  scuole, oratori e in generale per eventi gratuiti e attività senza scopo di lucro;
+- modificare il codice e ridistribuire le tue versioni, sempre **a scopo non commerciale**;
+- usarla per studio, ricerca, sperimentazione e progetti hobbistici.
+
+**Cosa non puoi fare**
+
+- **uso commerciale**: vendita dell'app (anche come parte di un pacchetto), serate o eventi a
+  pagamento, uso all'interno di un'attività d'impresa o come servizio offerto a terzi;
+- concedere sublicenze commerciali o trasferire i diritti a chi ne fa un uso commerciale;
+- rimuovere o alterare gli avvisi di copyright e questo file di licenza.
+
+**Avvertenze**
+
+- Non è una licenza **open source** secondo la definizione OSI (la restrizione sull'uso commerciale
+  la esclude). Il codice è pubblico e leggibile, ma non è "open source".
+- Il significato di "non commerciale" è quello definito dalla licenza stessa (sezione
+  *Noncommercial Purposes* e *Personal Uses*): in caso di dubbio vale il testo di `LICENSE`.
+- Le associazioni, le scuole e gli enti senza scopo di lucro rientrano esplicitamente tra gli usi
+  consentiti (*Noncommercial Organizations*), anche quando ricevono finanziamenti pubblici.
+
+**Licenza commerciale**
+
+Per un uso commerciale è possibile ottenere una licenza separata (doppia licenza): contatto
+**—** (da definire).

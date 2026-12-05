@@ -365,8 +365,8 @@ Se `spctl` dice `rejected`, la release non è pronta per il pubblico: si tiene i
    estrazione, undo, reset, storico 6, apertura proiezione su secondo monitor, logo, temi.
 2. **Screenshot** per il README: **fatto** — `docs/screenshots/control.png` e
    `docs/screenshots/projection.png` (stato dimostrativo dev `?mock=1`); da rifare solo se cambia la UI.
-3. **Chiusura documentazione**: `README.md` con screenshot, `LICENSE` (o dicitura "Tutti i
-   diritti riservati"), `CHANGELOG.md` con la sezione `1.0.0`.
+3. **Chiusura documentazione**: `README.md` con screenshot, `LICENSE` (**fatto**: PolyForm
+   Noncommercial 1.0.0), `CHANGELOG.md` con la sezione `1.0.0`.
 4. **Bump versione**: `npm run version:bump -- 1.0.0` → verifica diff dei 4 file.
 5. **Commit**: `chore(release): 1.0.0`.
 6. **Verifica finale in locale**: `cargo test`, `npm run test:run`, `cargo clippy -- -D warnings`,

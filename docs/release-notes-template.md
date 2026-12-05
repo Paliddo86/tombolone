@@ -52,8 +52,13 @@ proiettore. Tutto offline: nessun dato lascia il computer.
 - Gli artefatti di questa release sono costruiti dalla CI per macOS (x64 e Apple Silicon) e Windows
   (x64).
 
+### Licenza
+
+Licenza: PolyForm Noncommercial 1.0.0 — vietato l'uso commerciale.
+Uso gratuito per tombolate personali, familiari, di associazioni, parrocchie, scuole ed eventi
+gratuiti; testo integrale nel file `LICENSE`.
+
 ### Crediti
 
 - Sviluppatore: Paliddo86
 - Anno: 2026
-- Licenza: tutti i diritti riservati

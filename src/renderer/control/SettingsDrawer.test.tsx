@@ -192,3 +192,18 @@ describe("SettingsDrawer visibilità titolo/logo", () => {
     ).toBe(false);
   });
 });
+
+describe("SettingsDrawer crediti e licenza", () => {
+  it("mostra licenza PolyForm Noncommercial con nota d'uso non commerciale", async () => {
+    const user = userEvent.setup();
+    render(<OpenDrawer />);
+
+    await user.click(screen.getByRole("tab", { name: "Informazioni" }));
+
+    const license = screen.getByText(/PolyForm Noncommercial 1\.0\.0/);
+    expect(license.textContent).toContain("uso non commerciale");
+    // Niente più "tutti i diritti riservati" né "Da definire".
+    expect(screen.queryByText(/Tutti i diritti riservati/i)).toBeNull();
+    expect(screen.queryByText(/^Da definire$/)).toBeNull();
+  });
+});
