@@ -166,14 +166,11 @@ jobs:
       # `tauri build` esegue `npm run build` (beforeBuildCommand): niente doppio build frontend.
       - name: Build app macOS (.app)
         if: runner.os == 'macOS'
-        env:
-          # Firma/notarizzazione opzionale: se i secret mancano, Tauri produce una build non firmata.
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        # NON passare qui i secret APPLE_*: se la variabile esiste ma è vuota (secret non
+        # configurato) Tauri prova comunque a importare un certificato vuoto e la build fallisce.
+        # Le release attuali sono volutamente non firmate (vedi "Limiti noti" nel README).
+        # Per attivare firma/notarizzazione: aggiungere i secret e ripristinare l'env block
+        # solo quando sono davvero valorizzati (es. gated su vars.SIGNING == 'true').
         run: npm run tauri build -- --target ${{ matrix.target }} --bundles app
 
       - name: Crea il DMG con hdiutil (senza Finder/AppleScript)
