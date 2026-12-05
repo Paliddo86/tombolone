@@ -22,11 +22,14 @@ function rule(selector: string): string {
 }
 
 describe("CSS proiezione: banda header e palette", () => {
-  it("l'header ha altezza definita e overflow nascosto", () => {
+  it("l'header ha altezza definita, riga esplicita e overflow nascosto", () => {
     const header = rule(".projection-header");
-    expect(header).toContain("height: clamp(56px, 9vh, 140px)");
+    expect(header).toContain("--header-h: clamp(56px, 9vh, 140px)");
+    expect(header).toContain("height: var(--header-h)");
     expect(header).toContain("overflow: hidden");
     expect(header).toContain("display: grid");
+    // Senza riga esplicita le percentuali dei figli si risolvevano ad auto (logo gigante).
+    expect(header).toContain("grid-template-rows: minmax(0, 1fr)");
     // Tre colonne: spaziatore | titolo | logo → titolo centrato rispetto alla finestra.
     expect(header).toContain("grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr)");
   });
@@ -50,17 +53,24 @@ describe("CSS proiezione: banda header e palette", () => {
     expect(note).toContain("color: color-mix(in srgb, var(--text) 55%, transparent)");
   });
 
-  it("lo slot del logo prende il 100% dell'altezza della banda (niente 70%)", () => {
+  it("lo slot del logo è ancorato alla banda con un tetto di larghezza", () => {
     const slot = rule(".projection-logo-slot");
     expect(slot).toContain("height: 100%");
+    expect(slot).toContain("min-width: 0");
+    expect(slot).toContain("min-height: 0");
+    expect(slot).toContain("overflow: hidden");
+    expect(slot).toContain("max-width: clamp(96px, 24vw, 360px)");
     expect(slot).not.toContain("height: 70%");
   });
 
-  it("il logo usa height 100% e width auto, senza max-height percentuali indefinite", () => {
+  it("il logo non usa percentuali: limiti in px derivati da --header-h", () => {
     const logo = rule(".projection-logo");
-    expect(logo).toContain("height: 100%");
+    expect(logo).toContain("height: auto");
     expect(logo).toContain("width: auto");
+    expect(logo).toContain("max-height: calc(var(--header-h) * 0.78)");
+    expect(logo).toContain("max-width: min(clamp(96px, 24vw, 360px), calc(var(--header-h) * 4))");
     expect(logo).toContain("object-fit: contain");
+    expect(logo).not.toContain("height: 100%");
   });
 
   it("il fallback icona ha un'altezza in clamp, non percentuale", () => {

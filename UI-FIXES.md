@@ -472,3 +472,23 @@ tema), da `c52b1b7`:
   Tema scuro: stesso arancio chiaro con testo scuro; tema alto contrasto: giallo `#FFD400` con
   numero nero (14.67:1), invariato.
 - **Chiusura app**: chiudere la finestra di controllo termina il processo e chiude la proiezione.
+
+### fix: logo custom sempre contenuto nell'header della proiezione
+
+- **Sintomo**: con un logo custom il logo si ingigantiva in proiezione (es. 1024×1024 → 323×323,
+  tagliato dall'`overflow: hidden` della banda).
+- **Causa**: `.projection-header` era `display: grid` con `height: clamp(...)` ma **senza
+  `grid-template-rows`**: la riga implicita restava indefinita, quindi `height: 100%` su
+  `.projection-logo-slot` (e poi sull'`img`) si risolveva ad `auto`; l'immagine prendeva la larghezza
+  massima disponibile (`max-width: 24vw`) e superava l'altezza della banda.
+- **Fix**: altezza della banda in `--header-h` + `height: var(--header-h)`, riga esplicita
+  `grid-template-rows: minmax(0, 1fr)`; slot con `min-width/min-height: 0`, `overflow: hidden` e
+  `max-width: clamp(96px, 24vw, 360px)`; logo **senza percentuali**
+  (`height/width: auto`, `max-height: calc(var(--header-h) * 0.78)`,
+  `max-width: min(clamp(96px, 24vw, 360px), calc(var(--header-h) * 4))`, `object-fit: contain`);
+  anteprima nel drawer con lo stesso pattern contenitivo.
+- **Verifica misurata** (Chrome/CDP, logo reale 1024×1024 + immagini 4000×300, 300×4000, 200×120):
+  a 1344×827 header 74.4 px → logo 58×58 (reale/quadrato), 297.7×22.3 (striscia larga),
+  4.3×57.9 (striscia alta), 96.7×58 (200×120); a 1920×1080 header 97.2 px → 75.8×75.8,
+  360×27, 5.7×75.6, 126.3×75.8. Sempre dentro l'header, `width <= 24vw`, `height <= header`,
+  aspect ratio conservato. Screenshot: `/tmp/projection-logo-1344.png` e `-1920.png`.

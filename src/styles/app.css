@@ -247,14 +247,20 @@ button.cell:focus-visible {
 /* Banda header: altezza DEFINITA (clamp) + overflow hidden. Senza overflow la riga cresceva
    sull'altezza intrinseca dell'immagine (1024 px) e titolo/logo finivano sopra il tabellone. */
 /* Tre colonne: spaziatore | titolo | logo. Le due colonne laterali sono 1fr, quindi il titolo
-   resta centrato rispetto alla finestra anche quando il logo cambia larghezza. */
+   resta centrato rispetto alla finestra anche quando il logo cambia larghezza.
+   L'altezza vive in `--header-h` e la riga è esplicita: senza `grid-template-rows` la riga
+   implicita restava indefinita e le percentuali dei figli (height: 100%) si risolvevano ad auto,
+   facendo crescere il logo oltre la banda. */
 .projection-header {
+  --header-h: clamp(56px, 9vh, 140px);
+
   display: grid;
   flex: 0 0 auto;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   align-items: center;
   column-gap: clamp(12px, 2vw, 40px);
-  height: clamp(56px, 9vh, 140px);
+  height: var(--header-h);
   padding: 0 clamp(16px, 2.6vw, 48px);
   overflow: hidden;
   background: var(--projection-header-bg);
@@ -274,15 +280,18 @@ button.cell:focus-visible {
   white-space: nowrap;
 }
 
-/* Slot del logo: altezza 100% di un contenitore ad altezza definita, quindi il logo è sempre
-   dentro la banda. Nessuna percentuale su altezze indefinite. */
+/* Slot del logo: ancorato alla banda con tetto di larghezza; min-width/min-height 0 e
+   overflow hidden evitano che un'immagine fuori misura allarghi la riga della griglia. */
 .projection-logo-slot {
   display: flex;
   grid-column: 3;
   align-items: center;
   justify-self: end;
   height: 100%;
-  max-width: 24vw;
+  min-width: 0;
+  min-height: 0;
+  max-width: clamp(96px, 24vw, 360px);
+  overflow: hidden;
 }
 
 /* Con il solo logo la colonna centrale non serve: due colonne, logo a destra. */
@@ -294,11 +303,15 @@ button.cell:focus-visible {
   grid-column: 2;
 }
 
+/* Pattern a prova di qualsiasi aspect ratio: nessuna altezza percentuale, solo limiti in px
+   derivati da `--header-h` (definita sulla banda). Logo largo, alto o quadrato resta intero,
+   non deformato e mai più alto dell'header. */
 .projection-logo {
-  height: 100%;
+  display: block;
+  height: auto;
   width: auto;
-  max-height: 100%;
-  max-width: 100%;
+  max-height: calc(var(--header-h) * 0.78);
+  max-width: min(clamp(96px, 24vw, 360px), calc(var(--header-h) * 4));
   object-fit: contain;
   image-rendering: auto;
 }
@@ -307,6 +320,7 @@ button.cell:focus-visible {
 .projection-logo--app {
   height: clamp(28px, 5.2vh, 76px);
   width: auto;
+  max-width: 100%;
   opacity: 0.72;
   border-radius: 18%;
 }
@@ -607,6 +621,9 @@ button.cell:focus-visible {
 }
 
 .logo-preview img {
+  display: block;
+  width: auto;
+  height: auto;
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
