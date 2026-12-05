@@ -163,6 +163,15 @@ jobs:
       - name: Installazione dipendenze
         run: npm ci
 
+      # Il codice Windows della proiezione (`#[cfg(target_os = "windows")]`) non viene mai
+      # eseguito dal gate su ubuntu: qui girano gli stessi test anche sul runner Windows, così
+      # una regressione specifica di Windows ferma la release.
+      - name: Test su Windows
+        if: runner.os == 'Windows'
+        run: |
+          npm run test:run
+          cargo test --manifest-path src-tauri/Cargo.toml
+
       # `tauri build` esegue `npm run build` (beforeBuildCommand): niente doppio build frontend.
       - name: Build app macOS (.app)
         if: runner.os == 'macOS'
