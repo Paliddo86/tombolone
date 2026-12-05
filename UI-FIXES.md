@@ -447,3 +447,17 @@ tema), da `c52b1b7`:
   snippet del §2 (`getBoundingClientRect` di `.cell` e `.cell > span`). Il CSS implementa la
   compensazione `translateY(0.01em)` prevista dal piano.
 - **Scala di grigi / daltonismo** e leggibilità a 6–8 m: da fare a occhio su proiettore.
+
+### Aggiornamenti successivi (segnalazioni utente)
+
+- **Header in banda**: la banda `grid` senza `overflow` cresceva sull'altezza intrinseca dell'icona
+  (1024 px) e titolo/logo finivano sopra il tabellone. Ora è una griglia `minmax(0,1fr) auto
+  minmax(0,1fr)` con altezza `clamp(56px, 9vh, 140px)` e `overflow: hidden`: **titolo centrato**
+  rispetto alla finestra (colonna centrale, `text-align: center`), logo a destra (`justify-self:
+  end`), ellipsis invariato.
+- **Palette proiezione**: nero/bianco/arancio indipendente dal tema del controllo (token sovrascritti
+  in `.projection-root`).
+- **Nota single-monitor**: il banner è diventato una nota discreta in fondo alla finestra (font
+  `clamp(10px, 1.2vmin, 14px)`, testo al 55%, nessun bordo/fondo, `pointer-events: none`, 18 px di
+  altezza) invece di una banda colorata sopra il tabellone.
+- **Chiusura app**: chiudere la finestra di controllo termina il processo e chiude la proiezione.

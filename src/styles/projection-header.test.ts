@@ -26,7 +26,28 @@ describe("CSS proiezione: banda header e palette", () => {
     const header = rule(".projection-header");
     expect(header).toContain("height: clamp(56px, 9vh, 140px)");
     expect(header).toContain("overflow: hidden");
-    expect(header).toContain("display: flex");
+    expect(header).toContain("display: grid");
+    // Tre colonne: spaziatore | titolo | logo → titolo centrato rispetto alla finestra.
+    expect(header).toContain("grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr)");
+  });
+
+  it("il titolo è centrato nella colonna centrale e il logo resta a destra", () => {
+    const title = rule(".projection-title");
+    expect(title).toContain("grid-column: 2");
+    expect(title).toContain("text-align: center");
+
+    const slot = rule(".projection-logo-slot");
+    expect(slot).toContain("grid-column: 3");
+    expect(slot).toContain("justify-self: end");
+  });
+
+  it("la nota single-monitor è discreta e non intercetta click", () => {
+    const note = rule(".projection-banner");
+    expect(note).toContain("font-size: clamp(10px, 1.2vmin, 14px)");
+    expect(note).toContain("pointer-events: none");
+    expect(note).toContain("background: transparent");
+    expect(note).toContain("border: 0");
+    expect(note).toContain("color: color-mix(in srgb, var(--text) 55%, transparent)");
   });
 
   it("lo slot del logo prende il 100% dell'altezza della banda (niente 70%)", () => {
@@ -59,10 +80,10 @@ describe("CSS proiezione: banda header e palette", () => {
     expect(root).toContain("--ring: #fdba74");
   });
 
-  it("il titolo può restringersi: flex 1 1 auto con min-width 0 (ellipsis)", () => {
+  it("il titolo può restringersi senza uscire: min-width 0 + ellipsis", () => {
     const title = rule(".projection-title");
-    expect(title).toContain("flex: 1 1 auto");
     expect(title).toContain("min-width: 0");
     expect(title).toContain("text-overflow: ellipsis");
+    expect(title).toContain("overflow: hidden");
   });
 });

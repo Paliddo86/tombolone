@@ -44,10 +44,11 @@ Due finestre, un solo stato:
 - **Finestra di proiezione** su monitor secondario in modalità borderless a copertura totale,
   oppure in **modalità finestra ridimensionabile** (decorazioni di sistema, minimo 800×600):
   la scelta si fa dalle impostazioni e si applica subito.
-- **Titolo personalizzabile e logo custom** nella banda in alto della proiezione: la banda è una riga
-  dedicata **sopra** il tabellone e nulla sta dietro al tabellone (ellipsis sul titolo lungo,
-  `object-fit: contain` sul logo). **Titolo e logo si possono nascondere singolarmente**: se
-  disattivi entrambi la banda collassa e il tabellone occupa tutto lo schermo.
+- **Titolo centrato e logo custom** nella banda in alto della proiezione: titolo al centro della
+  finestra (ellipsis se troppo lungo), logo a destra e sempre dentro la banda; la banda è una riga
+  dedicata **sopra** il tabellone e nulla sta dietro al tabellone. **Titolo e logo si possono
+  nascondere singolarmente**: se disattivi entrambi la banda collassa e il tabellone occupa tutto lo
+  schermo.
 - **Tre temi** (Classica arancio, Scura, Alto contrasto) applicati in modo coerente a controllo e
   proiezione; il tema chiaro usa un arancio `#C2410C` scelto per rispettare il contrasto AA con il
   testo chiaro.
@@ -294,7 +295,8 @@ form impostazioni.
 - **macOS fullscreen**: la proiezione è una finestra borderless a copertura del monitor, quindi la
   **menu bar resta visibile**. È una scelta: il fullscreen nativo crea un nuovo *Space* e sul
   proiettore può causare schermo nero. Con un solo monitor la modalità schermo intero ripiega su una
-  finestra 1280×720 con banner informativo.
+  finestra 1280×720 e la proiezione mostra una nota discreta in basso ("Nessun secondo monitor
+  rilevato"), senza rubare spazio al tabellone.
 - **DMG**: in automazione (senza Finder interattivo) il bundler di Tauri non riesce a impaginare
   l'immagine (`AppleEvent timeout -1712`); `npm run build:mac` lo crea comunque con `hdiutil`
   (immagine valida, senza sfondo personalizzato).

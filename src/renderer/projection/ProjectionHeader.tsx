@@ -24,6 +24,7 @@ export function ProjectionHeader({
 }: ProjectionHeaderProps) {
   if (!showTitle && !showLogo) return null;
 
+  // title-only non richiede override CSS: il titolo resta centrato nella colonna 2.
   const variant = showTitle && showLogo ? "" : showTitle ? " projection-header--title-only" : " projection-header--logo-only";
 
   return (

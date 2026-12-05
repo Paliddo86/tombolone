@@ -8,6 +8,7 @@ import { useLogo } from "../shared/useLogo";
 import { useSettings } from "../shared/useSettings";
 import { useTheme } from "../shared/useTheme";
 import { NumberBoard } from "../shared/NumberBoard";
+import { ProjectionFallbackNote } from "./ProjectionFallbackNote";
 import { ProjectionHeader } from "./ProjectionHeader";
 
 /**
@@ -60,12 +61,6 @@ export function ProjectionScreen() {
         showLogo={settings.show_logo}
       />
 
-      {status?.fallback ? (
-        <p className="projection-banner" role="status">
-          Nessun secondo monitor rilevato — modalità finestra
-        </p>
-      ) : null}
-
       <main className="projection-stage">
         <NumberBoard
           drawn={state.drawn}
@@ -73,6 +68,9 @@ export function ProjectionScreen() {
           variant="projection"
         />
       </main>
+
+      {/* Nota in fondo, sotto il tabellone: una riga sottile, nessuna banda. */}
+      {status?.fallback ? <ProjectionFallbackNote /> : null}
     </div>
   );
 }

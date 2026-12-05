@@ -249,12 +249,14 @@ button.cell:focus-visible {
 
 /* Banda header: altezza DEFINITA (clamp) + overflow hidden. Senza overflow la riga cresceva
    sull'altezza intrinseca dell'immagine (1024 px) e titolo/logo finivano sopra il tabellone. */
+/* Tre colonne: spaziatore | titolo | logo. Le due colonne laterali sono 1fr, quindi il titolo
+   resta centrato rispetto alla finestra anche quando il logo cambia larghezza. */
 .projection-header {
-  display: flex;
+  display: grid;
   flex: 0 0 auto;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: clamp(12px, 2vw, 40px);
+  column-gap: clamp(12px, 2vw, 40px);
   height: clamp(56px, 9vh, 140px);
   padding: 0 clamp(16px, 2.6vw, 48px);
   overflow: hidden;
@@ -262,19 +264,11 @@ button.cell:focus-visible {
   border-bottom: 2px solid var(--brand);
 }
 
-/* Varianti con un solo elemento: niente spazio fantasma a sinistra o a destra. */
-.projection-header--title-only {
-  justify-content: flex-start;
-}
-
-.projection-header--logo-only {
-  justify-content: flex-end;
-}
-
 .projection-title {
-  flex: 1 1 auto;
+  grid-column: 2;
   min-width: 0;
   overflow: hidden;
+  text-align: center;
   font-size: clamp(20px, 4.6vh, 84px);
   font-weight: 800;
   line-height: 1;
@@ -287,10 +281,20 @@ button.cell:focus-visible {
    dentro la banda. Nessuna percentuale su altezze indefinite. */
 .projection-logo-slot {
   display: flex;
-  flex: 0 0 auto;
+  grid-column: 3;
   align-items: center;
+  justify-self: end;
   height: 100%;
   max-width: 24vw;
+}
+
+/* Con il solo logo la colonna centrale non serve: due colonne, logo a destra. */
+.projection-header--logo-only {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.projection-header--logo-only .projection-logo-slot {
+  grid-column: 2;
 }
 
 .projection-logo {
@@ -310,15 +314,20 @@ button.cell:focus-visible {
   border-radius: 18%;
 }
 
+/* Nota discreta in fondo alla finestra (single monitor): nessun bordo o fondo colorato,
+   testo attenuato, non intercetta click e occupa solo una riga sottile sotto il tabellone. */
 .projection-banner {
   flex: 0 0 auto;
   margin: 0;
-  padding: clamp(6px, 1vmin, 12px) clamp(16px, 2.6vw, 64px);
-  border-bottom: 1px solid var(--accent);
-  background: color-mix(in srgb, var(--accent) 18%, var(--projection-bg));
-  color: var(--text);
-  font-size: clamp(12px, 1.6vmin, 22px);
-  font-weight: 600;
+  padding: 2px clamp(16px, 2.6vw, 48px) 4px;
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--text) 55%, transparent);
+  font-size: clamp(10px, 1.2vmin, 14px);
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+  pointer-events: none;
 }
 
 .projection-stage {
