@@ -9,8 +9,11 @@ coverage/
 src-tauri/target/
 src-tauri/gen/schemas/
 
-# Artefatti di build locali (npm run build:mac)
+# Artefatti di build locali (npm run build:mac / build:win)
 build/
+
+# Note di release generate dal workflow (scripts/release-notes.mjs)
+.github/release-notes.generated.md
 
 # Immagini disco temporanee del bundler (rw.*.dmg)
 rw.*.dmg

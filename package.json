@@ -13,7 +13,10 @@
     "test": "vitest",
     "test:run": "vitest run",
     "build:mac": "bash scripts/build-mac.sh",
-    "build:win": "powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1"
+    "build:win": "powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1",
+    "version:set": "node scripts/bump-version.mjs",
+    "version:check": "bash scripts/check-version.sh",
+    "release:notes": "node scripts/release-notes.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

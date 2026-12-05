@@ -1,8 +1,24 @@
 # Piano release GitHub — Tombolone
 
-> Documento di piano. Nessuna modifica ai workflow è stata applicata: qui si descrive *cosa*
-> implementare, *in che ordine* e *con quali criteri di verifica*. Prosa italiana, identificatori,
-> comandi e YAML in lingua originale.
+> Documento di piano **e stato di implementazione**. Prosa italiana, identificatori, comandi e YAML
+> in lingua originale.
+
+## Stato al commit `ci: release workflow consolidato su tag, versioning e release notes`
+
+| Elemento | Stato |
+|---|---|
+| `scripts/bump-version.mjs` (`npm run version:set`) | **implementato** — aggiorna package.json, tauri.conf.json, Cargo.toml e Cargo.lock; `--dry-run`; idempotente; nessuna azione git |
+| `scripts/check-version.sh` (`npm run version:check`) | **implementato** — usato dal `gate`, bloccante, usabile in locale |
+| Workflow unico `.github/workflows/release.yml` | **implementato** — `build.yml` rinominato; stadi `gate` → `build` → `release`, un solo job che crea la draft |
+| `build` senza release (solo artifact, retention 7 giorni) | **implementato** |
+| `release` con `gh release create --draft` e 4 artefatti | **implementato** — verifica nomi, tag esistente su origin, rifiuto se una release per quel tag esiste già |
+| Note di release | **implementato** — `docs/release-notes-template.md` + `scripts/release-notes.mjs` (commit raggruppati per prefisso, avviso automatico build non firmata) |
+| Prova a secco via `workflow_dispatch` (`tag`, `dry_run`) | **implementato** — con `dry_run: true` nessuna release, solo artifact |
+| Secret di firma `APPLE_*` | **manuale** — vanno creati in Settings → Secrets; senza di essi la build resta non firmata (le note lo dichiarano) |
+| Tag `v1.0.0` | **manuale** — non esiste e non va creato da un agente: solo su decisione dell'utente |
+| Verifica locale degli artefatti e degli installer | **manuale** — `npm run build:mac`, apertura dell'app, prova su macchina pulita |
+| Revisione e pubblicazione della draft | **manuale** — `gh release edit v1.0.0 --draft=false` |
+| Firma Windows (Azure Trusted Signing / EV) | **futura**, non blocca la 1.0.0 |
 
 ---
 
@@ -209,7 +225,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: artifacts, merge-multiple: false }
       - name: Normalizza nomi
-        run: ./scripts/normalize-artifacts.sh artifacts   # x64/aarch64/win, senza spazi
+        # Nel workflow implementato i nomi sono già canonici (Tombolone-<versione>-macos-<arch>.dmg,
+        # …-windows-x64-setup.exe, …-windows-x64.msi) perché ogni job della matrix rinomina in `dist/`
+        # prima dell'upload: non serve uno script separato.
+        run: ls -la artifacts
       - name: Crea draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -462,7 +481,7 @@ nei link.
 | 1 | `scripts/bump-version.mjs` + `scripts/check-version.sh` | 45 min |
 | 2 | Refactor `build.yml` → `release.yml` con `gate` / `build` / `release` | 60–90 min |
 | 3 | `.github/release-notes.md` + `scripts/normalize-artifacts.sh` | 30 min |
-| 4 | Prova a secco con tag `v1.0.0-rc.1` (`dry_run` e poi draft reale) | 45 min |
+| 4 | Prova a secco via `workflow_dispatch` (`dry_run: true`, `tag: v0.1.0`) | 45 min |
 | 5 | Sistemazione README/CHANGELOG/LICENSE | 30 min |
 | **Totale** | | **~3–4 ore** |
 
@@ -473,18 +492,29 @@ resta l'ultimo atto, su decisione dell'utente.
 
 ## 12. Checklist finale
 
-- [ ] `git remote -v` verificato, `origin` corretto
-- [ ] `scripts/bump-version.mjs` allinea package.json, tauri.conf.json, Cargo.toml, Cargo.lock
-- [ ] `scripts/check-version.sh` usato dal `gate` e bloccante
-- [ ] workflow unico `release.yml` (nessun secondo workflow che crei release)
-- [ ] `gate` esegue test frontend, cargo test, clippy, build frontend, versione, merge-base
-- [ ] `build` matrix: macOS x86_64, macOS aarch64, Windows nsis+msi; `fail-fast: false`
-- [ ] `build` non crea release (nessun `tagName` in `tauri-action`)
-- [ ] `release` crea **una** draft con `gh release create --draft`, artifact normalizzati
-- [ ] `permissions: contents: write` minimo, `concurrency` per tag
-- [ ] `.github/release-notes.md` con sezione firma condizionale
-- [ ] secret `APPLE_*` documentati e opzionali
-- [ ] prova con tag di prova `v1.0.0-rc.1` completata (draft poi eliminata)
+Automatizzato (implementato nel workflow):
+
+- [x] `git remote -v` verificato, `origin` corretto (`https://github.com/Paliddo86/tombolone.git`)
+- [x] `scripts/bump-version.mjs` allinea package.json, tauri.conf.json, Cargo.toml, Cargo.lock
+- [x] `scripts/check-version.sh` usato dal `gate` e bloccante
+- [x] workflow unico `release.yml` (nessun secondo workflow che crei release)
+- [x] `gate` esegue test frontend, cargo test, clippy, build frontend, versione, merge-base
+- [x] `build` matrix: macOS x86_64, macOS aarch64, Windows nsis+msi (`fail-fast` attivo: se una
+      piattaforma fallisce la release non sarebbe completa)
+- [x] `build` non crea release (nessun `tagName`; DMG creato con `hdiutil`, niente `bundle_dmg.sh`)
+- [x] `release` crea **una** draft con `gh release create --draft`, nomi artefatti canonici
+- [x] `permissions: contents: write` solo sul job `release`, `concurrency` per ref
+- [x] note di release generate da `docs/release-notes-template.md` con avviso firma condizionale
+- [x] secret `APPLE_*` documentati e opzionali (no-op se assenti)
+- [x] prova a secco senza tag: `workflow_dispatch` con `dry_run: true`
+
+Manuale (resta all'utente):
+
+- [ ] creare il tag `v1.0.0` (dopo aver provato l'app buildata in locale) — **non ancora creato**
+- [ ] creare i secret `APPLE_*` se si vuole la firma/notarizzazione
+- [ ] lanciare la prova a secco reale con `workflow_dispatch` e controllare gli artifact
+- [ ] verificare gli installer (macOS e Windows) su macchina pulita
+- [ ] rivedere e pubblicare la draft (`gh release edit v1.0.0 --draft=false`)
 - [ ] app 1.0.0 verificata in locale dall'utente
 - [ ] screenshot nel README
 - [ ] `CHANGELOG.md` e `LICENSE` presenti

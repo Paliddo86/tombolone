@@ -97,6 +97,8 @@ Comandi utili:
 | `npm run tauri icon assets/icon/app-icon.png` | rigenera `src-tauri/icons/*` |
 | `npm run build:mac` | build macOS completa (`.app` + `.dmg`) in `build/mac/` |
 | `npm run build:win` | build Windows completa (NSIS + MSI) in `build/windows/` — **solo su Windows** |
+| `npm run version:set -- 1.0.0` | allinea la versione in package.json, tauri.conf.json, Cargo.toml e Cargo.lock |
+| `npm run version:check -- v1.0.0` | verifica che il tag coincida con la versione dei file |
 
 ## Build e artefatti
 
@@ -156,9 +158,8 @@ Windows** (o lasciata alla CI). Due modi:
    Requisiti: **Visual Studio Build Tools** con workload *Desktop development with C++* (linker
    MSVC), Rust con target `x86_64-pc-windows-msvc`, **WebView2 Runtime** per eseguire l'app.
 
-2. **CI** — GitHub Actions ([`.github/workflows/build.yml`](./.github/workflows/build.yml), runner
-   `windows-latest`) produce gli stessi `nsis` + `msi` e li allega come artifact. Trigger: push di un
-   tag `v*` (release draft) oppure avvio manuale (`workflow_dispatch`, solo artifact). Firma e
+2. **CI** — GitHub Actions ([`.github/workflows/release.yml`](./.github/workflows/release.yml),
+   runner `windows-latest`) produce gli stessi `nsis` + `msi` e li allega alla release draft. Firma e
    notarizzazione sono opzionali e si attivano con i secret documentati nel workflow.
 
 | Artefatto | Percorso |
@@ -170,6 +171,57 @@ I nomi non sono inventati: lo script prende i file reali da
 `src-tauri/target/.../release/bundle/nsis` e `.../msi` e li copia così come sono (tipicamente
 `Tombolone_<versione>_x64-setup.exe` per NSIS e `Tombolone_<versione>_x64_<lingua>.msi` per WiX,
 dove la lingua segue `bundle.windows.wix.language` in `tauri.conf.json`).
+
+## Release (manutentore)
+
+Il ciclo di release è nel workflow unico [`.github/workflows/release.yml`](./.github/workflows/release.yml):
+`gate` (test, lint, controllo versione/tag) → `build` (macOS x64, macOS Apple Silicon, Windows x64,
+**solo artifact**) → `release` (**una sola** draft con i 4 artefatti). Le release draft non vengono
+create dai job di build, quindi non possono duplicarsi.
+
+### Preparare una versione
+
+```bash
+# 1. allinea la versione in package.json, tauri.conf.json, Cargo.toml e Cargo.lock
+npm run version:set -- 1.0.0          # --dry-run per vedere solo il diff
+npm run version:check -- v1.0.0       # verifica che tag e file coincidano
+
+# 2. commit e push
+git commit -am "chore(release): 1.0.0"
+git push origin main
+
+# 3. tag annotato (dopo il push del commit) e trigger della release
+git tag -a v1.0.0 -m "Tombolone 1.0.0"
+git push origin v1.0.0
+```
+
+Il tag **deve** puntare a un commit presente in `main` e deve essere `v<versione>` esatto (niente
+suffissi: i prefissi tipo `-rc.1` non passano il controllo versione). Il workflow:
+
+- blocca la release se tag e versione dei file non coincidono (`scripts/check-version.sh`);
+- blocca la release se il tag non è raggiungibile da `main`;
+- pubblica gli artefatti con nomi stabili: `Tombolone-<versione>-macos-x64.dmg`,
+  `…-macos-aarch64.dmg`, `…-windows-x64-setup.exe`, `…-windows-x64.msi`;
+- crea **una** release draft con note generate da `docs/release-notes-template.md` +
+  `scripts/release-notes.mjs` (commit raggruppati per `feat:`/`fix:`/`docs:`/…, avviso automatico se
+  la build non è firmata).
+
+### Prova a secco (senza tag)
+
+Da GitHub: *Actions → release → Run workflow* con `dry_run: true` e, se vuoi, `tag: v0.1.0` per
+verificare il controllo versione. Con `dry_run` il job `release` non gira: restano solo gli artifact
+(scaricabili per 7 giorni). Senza input `tag` non viene creata alcuna release.
+
+### Cosa resta manuale
+
+- **Il tag:** nessun tag `v1.0.0` esiste ancora. Va creato solo quando l'utente decide che la
+  versione è pronta (dopo aver provato l'app buildata in locale).
+- **Secret di firma** (`APPLE_*`, e in futuro il code signing Windows): senza secret la release è
+  non firmata e le note lo dichiarano.
+- **Revisione e pubblicazione della draft:** la CI crea solo la draft; titolo, note e allegati vanno
+  controllati e la release si pubblica con `gh release edit v1.0.0 --draft=false` (o dal pulsante
+  GitHub).
+- **Test degli installer su macchina pulita** (macOS e Windows) prima di pubblicare.
 
 ## Uso rapido
 
