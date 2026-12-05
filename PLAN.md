@@ -699,7 +699,8 @@ Accettazione:
 ### Fase 8 — QA e rifinitura (3 h)
 
 - Checklist multi-monitor, tastiera, reduced motion, contrasto, empty state, errori, versione in UI.
-- Screenshot README, CHANGELOG, tag `v1.0.0`.
+- Screenshot README: **fatti** (`docs/screenshots/control.png`, `docs/screenshots/projection.png`,
+  generati in dev con `?mock=1`); restano CHANGELOG e tag `v1.0.0`.
 
 Accettazione:
 - [ ] tutti i criteri 0–7 riverificati in un giro: parziale (vedi voci non spuntate)

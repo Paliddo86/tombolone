@@ -310,9 +310,18 @@ form impostazioni.
 
 ## Screenshot
 
-<!-- TODO: aggiungere screenshot di controllo e proiezione (assets/screenshots/) -->
+**Schermata di controllo** — tabellone 10×9 con i numeri estratti evidenziati, storico *ultimi 6*
+completo (l'ultimo estratto, 72, ha l'anello) e i comandi principali.
 
-_Sezione da completare: nessuno screenshot inventato._
+![Schermata di controllo](docs/screenshots/control.png)
+
+**Finestra di proiezione** — sfondo nero, titolo centrato, logo in alto a destra e tabellone bianco
+con l'ultimo estratto evidenziato; nessuno scroll, sola lettura.
+
+![Finestra di proiezione](docs/screenshots/projection.png)
+
+Le immagini sono generate dall'app in sviluppo con stato dimostrativo (`?mock=1`): nessun dato
+reale e nessuna modifica al comportamento in produzione.
 
 ## Crediti
 

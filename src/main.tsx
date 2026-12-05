@@ -4,13 +4,25 @@ import ReactDOM from "react-dom/client";
 import { ControlScreen } from "./renderer/control/ControlScreen";
 import "./styles/app.css";
 
-const container = document.getElementById("root");
-if (!container) {
-  throw new Error('elemento #root mancante: controlla index.html/projection.html');
+// Bootstrap asincrono: il mock di sviluppo per gli screenshot (?mock=1) va installato prima del
+// mount. L'import e' dinamico e dentro `import.meta.env.DEV`, quindi in produzione il ramo viene
+// eliminato e il modulo devMock non entra nel bundle.
+async function bootstrap() {
+  if (import.meta.env.DEV) {
+    const { installDevMock } = await import("./renderer/shared/devMock");
+    installDevMock();
+  }
+
+  const container = document.getElementById("root");
+  if (!container) {
+    throw new Error('elemento #root mancante: controlla index.html/projection.html');
+  }
+
+  ReactDOM.createRoot(container).render(
+    <React.StrictMode>
+      <ControlScreen />
+    </React.StrictMode>,
+  );
 }
 
-ReactDOM.createRoot(container).render(
-  <React.StrictMode>
-    <ControlScreen />
-  </React.StrictMode>,
-);
+void bootstrap();

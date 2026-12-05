@@ -360,6 +360,9 @@ una verifica visiva unica), mentre §5/§6 richiedono modifiche coordinate TSX +
 
 Chiusura: aggiornare `README.md` (feature + nuove opzioni, rimozione del form), `PLAN.md` §15,
 rigenerare `build/mac` con `npm run build:mac` e rifare gli screenshot quando l'app sarà aperta.
+**Fatto**: gli screenshot sono in `docs/screenshots/` (`control.png` a 1440×900, `projection.png` a
+1920×1080) e sono generati in sviluppo con lo stato dimostrativo `?mock=1`
+(`src/renderer/shared/devMock.ts`, escluso dal bundle di produzione).
 
 ---
 
