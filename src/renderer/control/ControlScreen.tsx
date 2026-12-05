@@ -289,7 +289,11 @@ export function ControlScreen() {
 }
 
 function projectionLabel(projection: ProjectionStatus | null): string {
-  if (!projection?.open) return "Proiezione chiusa";
-  if (projection.fallback) return "Proiezione aperta in finestra (nessun secondo monitor)";
-  return `Proiezione aperta${projection.monitor ? ` su ${projection.monitor}` : ""}`;
+  const mode = projection?.mode === "windowed" ? "finestra ridimensionabile" : "schermo intero";
+
+  if (!projection?.open) return `Proiezione chiusa · modalità ${mode}`;
+  if (projection.fallback) {
+    return `Proiezione aperta in finestra (nessun secondo monitor) · modalità ${mode}`;
+  }
+  return `Proiezione aperta${projection.monitor ? ` su ${projection.monitor}` : ""} · modalità ${mode}`;
 }

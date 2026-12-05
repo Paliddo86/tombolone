@@ -31,6 +31,17 @@ pub enum Theme {
     HighContrast,
 }
 
+/// Come si presenta la finestra di proiezione.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectionMode {
+    /// Borderless a copertura totale del monitor scelto (default, uso proiettore).
+    #[default]
+    Fullscreen,
+    /// Finestra con decorazioni di sistema, ridimensionabile e spostabile.
+    Windowed,
+}
+
 /// Dati autore: **sola lettura a runtime**. Il valore persistito/compilato vince sempre su quello
 /// inviato dalla UI (vedi `SettingsStore::replace`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +72,9 @@ pub struct Settings {
     pub title: String,
     pub logo_path: Option<PathBuf>,
     pub theme: Theme,
+    /// Campo aggiunto dopo la v1: i `settings.json` esistenti senza la chiave restano validi e
+    /// ricadono su `ProjectionMode::default()` grazie a `#[serde(default)]` sul container.
+    pub projection_mode: ProjectionMode,
     pub author: AuthorInfo,
 }
 
@@ -70,6 +84,7 @@ impl Default for Settings {
             title: DEFAULT_TITLE.to_string(),
             logo_path: None,
             theme: Theme::default(),
+            projection_mode: ProjectionMode::default(),
             author: AuthorInfo::default(),
         }
     }
@@ -161,6 +176,7 @@ pub fn validate(candidate: &Settings) -> Result<Settings, SettingsError> {
         title: normalize_title(&candidate.title)?,
         logo_path: candidate.logo_path.clone(),
         theme: candidate.theme,
+        projection_mode: candidate.projection_mode,
         author: candidate.author.clone(),
     })
 }
@@ -315,11 +331,51 @@ mod tests {
     }
 
     #[test]
+    fn projection_mode_defaults_to_fullscreen() {
+        assert_eq!(Settings::default().projection_mode, ProjectionMode::Fullscreen);
+        assert_eq!(ProjectionMode::default(), ProjectionMode::Fullscreen);
+    }
+
+    #[test]
+    fn projection_mode_roundtrips_both_values() {
+        for mode in [ProjectionMode::Fullscreen, ProjectionMode::Windowed] {
+            let settings = Settings {
+                projection_mode: mode,
+                ..Settings::default()
+            };
+
+            let json = serde_json::to_string(&settings).expect("serializzazione");
+            let parsed: Settings = serde_json::from_str(&json).expect("deserializzazione");
+
+            assert_eq!(parsed.projection_mode, mode);
+        }
+
+        let windowed = serde_json::to_string(&Settings {
+            projection_mode: ProjectionMode::Windowed,
+            ..Settings::default()
+        })
+        .expect("serializzazione");
+        assert!(windowed.contains("\"projection_mode\":\"windowed\""));
+    }
+
+    #[test]
+    fn legacy_settings_without_projection_mode_are_fullscreen() {
+        let legacy = r#"{ "title": "Sala", "theme": "dark" }"#;
+
+        let parsed: Settings = serde_json::from_str(legacy).expect("settings legacy");
+
+        assert_eq!(parsed.projection_mode, ProjectionMode::Fullscreen);
+        assert_eq!(parsed.title, "Sala");
+        assert_eq!(parsed.theme, Theme::Dark);
+    }
+
+    #[test]
     fn settings_roundtrip_through_json() {
         let settings = Settings {
             title: "Tombolone di prova".to_string(),
             logo_path: Some(PathBuf::from("/tmp/logo.png")),
             theme: Theme::HighContrast,
+            projection_mode: ProjectionMode::Windowed,
             author: AuthorInfo::default(),
         };
 

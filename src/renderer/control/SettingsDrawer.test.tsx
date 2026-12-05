@@ -82,3 +82,70 @@ describe("SettingsDrawer focus management", () => {
     }
   });
 });
+
+function OpenDrawer({
+  settings = DEFAULT_SETTINGS,
+  onSave = () => {},
+}: {
+  settings?: typeof DEFAULT_SETTINGS;
+  onSave?: (next: typeof DEFAULT_SETTINGS) => void;
+}) {
+  return (
+    <SettingsDrawer
+      open
+      settings={settings}
+      appVersion="0.1.0"
+      saving={false}
+      savingLogo={false}
+      logoPreviewUrl={null}
+      logoError={null}
+      onClose={() => {}}
+      onSave={onSave}
+      onChooseLogo={() => {}}
+      onClearLogo={() => {}}
+      onNotifyError={() => {}}
+    />
+  );
+}
+
+describe("SettingsDrawer modalità proiezione", () => {
+  it("mostra le due modalità con il testo di aiuto e seleziona quella corrente", () => {
+    render(<OpenDrawer />);
+
+    const fullscreen = screen.getByRole<HTMLInputElement>("radio", { name: /Schermo intero/ });
+    const windowed = screen.getByRole<HTMLInputElement>("radio", {
+      name: /Finestra ridimensionabile/,
+    });
+
+    expect(fullscreen.checked).toBe(true);
+    expect(windowed.checked).toBe(false);
+    // getByText lancia se il testo non esiste: presenza del testo di aiuto.
+    screen.getByText(/Decorazioni di sistema: il tabellone si ricalcola e resta quadrato/);
+    screen.getByText(/se la proiezione è aperta viene riaperta nella modalità scelta/);
+  });
+
+  it("salva la modalità finestra scegliendola", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(<OpenDrawer onSave={onSave} />);
+
+    await user.click(screen.getByRole("radio", { name: /Finestra ridimensionabile/ }));
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0][0]).toMatchObject({ projection_mode: "windowed" });
+  });
+
+  it("riflette la modalità persistita", () => {
+    render(
+      <OpenDrawer settings={{ ...DEFAULT_SETTINGS, projection_mode: "windowed" }} />,
+    );
+
+    const windowed = screen.getByRole<HTMLInputElement>("radio", {
+      name: /Finestra ridimensionabile/,
+    });
+    const fullscreen = screen.getByRole<HTMLInputElement>("radio", { name: /Schermo intero/ });
+
+    expect(windowed.checked).toBe(true);
+    expect(fullscreen.checked).toBe(false);
+  });
+});

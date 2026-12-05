@@ -2,6 +2,9 @@
 
 export type Theme = "classic" | "dark" | "high_contrast";
 
+/** Come si presenta la finestra di proiezione (`fullscreen` = borderless a copertura totale). */
+export type ProjectionMode = "fullscreen" | "windowed";
+
 export interface AuthorInfo {
   name: string;
   email: string | null;
@@ -14,6 +17,7 @@ export interface Settings {
   title: string;
   logo_path: string | null;
   theme: Theme;
+  projection_mode: ProjectionMode;
   author: AuthorInfo;
 }
 
@@ -29,11 +33,29 @@ export const THEME_OPTIONS: ReadonlyArray<{
   { value: "high_contrast", label: "Alto contrasto", hint: "Leggibilità a distanza" },
 ];
 
+export const PROJECTION_MODE_OPTIONS: ReadonlyArray<{
+  value: ProjectionMode;
+  label: string;
+  hint: string;
+}> = [
+  {
+    value: "fullscreen",
+    label: "Schermo intero (copre il monitor)",
+    hint: "Borderless sul monitor scelto, ideale per proiettore o TV.",
+  },
+  {
+    value: "windowed",
+    label: "Finestra ridimensionabile",
+    hint: "Decorazioni di sistema: il tabellone si ricalcola e resta quadrato.",
+  },
+];
+
 /** Default identici a `Settings::default()` lato Rust (unica autorità: il backend). */
 export const DEFAULT_SETTINGS: Settings = {
   title: "Tombolone",
   logo_path: null,
   theme: "classic",
+  projection_mode: "fullscreen",
   author: {
     name: "Paliddo86",
     email: null,
@@ -75,6 +97,7 @@ export function isSameSettings(left: Settings, right: Settings): boolean {
   return (
     left.title === right.title &&
     left.theme === right.theme &&
+    left.projection_mode === right.projection_mode &&
     left.logo_path === right.logo_path &&
     left.author.name === right.author.name &&
     left.author.email === right.author.email &&

@@ -95,8 +95,14 @@ workflow.
   1024 px sul lato lungo e salvato come `logo.png` nella directory di configurazione dell'app;
   *Usa logo applicazione* ripristina l'icona.
 - **Tema**: Classica / Scura / Alto contrasto, applicato a controllo e proiezione.
+- **Modalità proiezione**: Impostazioni → *Proiezione* → **Schermo intero (copre il monitor)**
+  (default: borderless a copertura totale del monitor scelto) oppure **Finestra ridimensionabile**
+  (decorazioni di sistema, spostabile e ridimensionabile, si apre al 70% del monitor scelto con
+  minimo 800×600). Il cambio si applica subito: se la proiezione è aperta viene riaperta nella nuova
+  modalità, senza toccare la partita. In modalità finestra il tabellone si ricalcola restando
+  quadrato e leggibile (cifre con floor 16 px, mai scroll).
 - **Proiezione**: "Apri proiezione" / "Chiudi proiezione" dal pannello azioni; la chiusura manuale
-  della finestra di proiezione aggiorna lo stato nel controllo.
+  della finestra di proiezione aggiorna lo stato nel controllo e il footer mostra la modalità attiva.
 - **Informazioni e crediti**: tab *Informazioni* (dati autore in sola lettura).
 
 File di configurazione:
@@ -139,7 +145,10 @@ Directory di configurazione (titolo, logo, tema, partita):
 
 - Su macOS la proiezione è una finestra borderless a copertura del monitor: la **menu bar resta
   visibile** (evita di creare un nuovo Space, che su proiettore causa schermo nero).
-- Con un solo monitor la proiezione si apre in finestra 1280×720 e mostra un banner informativo.
+- In modalità **schermo intero** con un solo monitor la proiezione si apre in finestra 1280×720 e
+  mostra un banner informativo; in modalità finestra si apre al 70% del monitor primario.
+- In modalità **finestra ridimensionabile** la finestra di proiezione ha le decorazioni di sistema
+  (barra del titolo e bordi): non copre la menu bar e non è pensata per il proiettore a schermo pieno.
 - Build non firmate: Gatekeeper/SmartScreen mostrano l'avviso standard al primo avvio.
 - Windows non è stato eseguito in locale: build e installer sono demandati alla CI.
 - Secondo monitor reale e scaling DPI 125/150% non testati (macchina con un solo schermo).

@@ -803,7 +803,8 @@ Tutto questo va in `BACKLOG.md`, da rivalutare dopo `v1.0.0`.
 
 ## 15. Stato implementazione
 
-Aggiornato alla Fase 8 (fix dei findings della review indipendente su `a04c246`).
+Aggiornato alla Fase 8 (fix dei findings della review indipendente su `a04c246`) e alla feature
+successiva **modalità finestra ridimensionabile** per la proiezione.
 
 **Commit**: `7ca82fb` (0) → `f885f56` (1) → `9600f23` (2) → `075771b` (3) → `ac91885` (4) →
 `a04c246` (5) → `ab731ca` (6) → `b149958` (7) → Fase 8 (questo commit).
@@ -812,16 +813,31 @@ Aggiornato alla Fase 8 (fix dei findings della review indipendente su `a04c246`)
 
 | Suite | Comando | Risultato |
 |---|---|---|
-| Rust (unit) | `cd src-tauri && cargo test` | **58** test verdi |
+| Rust (unit) | `cd src-tauri && cargo test` | **76** test verdi |
 | Rust (lint) | `cargo clippy --all-targets -- -D warnings` | pulito |
-| Frontend (unit) | `npm test -- run` | **15** test verdi (3 file) |
+| Frontend (unit) | `npm test -- run` | **21** test verdi (4 file) |
 | Build frontend | `npm run build` | ok, `dist/index.html` + `dist/projection.html` |
 
 Copertura Rust: invarianti di gioco, restore/persistenza partita (`state.json` + `.bak`, debounce,
 flush, nessun `.tmp`), impostazioni (validazione, roundtrip, corruzione), logo (validazione, resize,
 data URL, orfani, clear), scrittura atomica, selezione monitor, comandi (set/clear logo).
 Copertura frontend: `isStale`, `mostRecent`, `lastSix`, parsing input estrazione, validazione
-`mailto:`/`https:` e fallback credito.
+`mailto:`/`https:` e fallback credito, focus trap del drawer (jsdom: Tab/Shift+Tab/Esc/ripristino) e
+modalità proiezione nel form impostazioni.
+
+### Modalità finestra della proiezione
+
+`Settings.projection_mode` (`fullscreen` default | `windowed`) guida `windows::open_projection`:
+in `fullscreen` resta la finestra borderless a copertura del monitor; in `windowed` la finestra ha
+`decorations(true)`, `resizable(true)`, minimo 800×600 e si apre al 70% del monitor scelto, centrata
+su quel monitor (`windows::windowed_geometry`, funzione pura testata). Cambiando modalità con la
+proiezione aperta, `cmd_set_settings` chiude e riapre la finestra (`windows::reopen_projection`,
+attesa del rilascio del label) senza toccare lo stato della partita. `ProjectionStatus` espone
+`mode` e `resizable`, mostrati nel footer del controllo.
+
+Limite noto: in modalità finestra la proiezione ha le decorazioni di sistema (barra del titolo e
+bordi) e non copre la menu bar; il tabellone resta quadrato e senza scroll, con floor delle cifre a
+16 px (sotto quella soglia il testo verrebbe tagliato dalla cella, non scrollato).
 
 **Artefatti**
 

@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { GameSnapshot } from "../shared/game";
-import type { Settings } from "../shared/settings";
+import type { ProjectionMode, Settings } from "../shared/settings";
 
 /** Errore serializzato dal backend con il tag `kind`. */
 export type CommandError =
@@ -18,6 +18,9 @@ export interface ProjectionStatus {
   monitor: string | null;
   /** `true` quando non c'era un secondo monitor e la proiezione è in finestra. */
   fallback: boolean;
+  mode: ProjectionMode;
+  /** Stato reale della finestra: `true` solo in modalità finestra. */
+  resizable: boolean;
 }
 
 export function getState(): Promise<GameSnapshot> {

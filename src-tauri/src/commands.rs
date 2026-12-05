@@ -175,8 +175,26 @@ pub fn cmd_set_settings(
 ) -> Result<Settings, CommandError> {
     require_control_window(&window)?;
 
+    let previous_mode = store.get()?.projection_mode;
     let saved = store.replace(settings)?;
     broadcast_settings(&app, &saved);
+
+    // Cambio modalità con proiezione aperta: si chiude e riapre nella modalità nuova. Lo stato
+    // della partita vive altrove (`GameStore`), quindi non viene toccato.
+    //
+    // La riapertura gira su un thread dedicato: chiudere una finestra e attendere la distruzione
+    // dentro il comando bloccherebbe l'event loop della UI (e la finestra non si chiuderebbe mai).
+    if previous_mode != saved.projection_mode && windows::is_projection_open(&app) {
+        let app_handle = app.clone();
+        let mode = saved.projection_mode;
+        std::thread::spawn(move || match windows::reopen_projection(&app_handle, mode) {
+            Ok(status) => emit_projection_status(&app_handle, &status),
+            Err(error) => {
+                eprintln!("[projection] riapertura in modalità {mode:?} fallita: {error:?}");
+            }
+        });
+    }
+
     Ok(saved)
 }
 
@@ -217,18 +235,22 @@ pub fn cmd_read_logo_data_url(
 }
 
 #[tauri::command]
-pub fn cmd_get_projection_status(app: AppHandle) -> Result<ProjectionStatus, CommandError> {
-    windows::projection_status(&app)
+pub fn cmd_get_projection_status(
+    app: AppHandle,
+    settings: State<'_, SettingsStore>,
+) -> Result<ProjectionStatus, CommandError> {
+    windows::projection_status(&app, settings.get()?.projection_mode)
 }
 
 #[tauri::command]
 pub fn cmd_open_projection(
     app: AppHandle,
     window: WebviewWindow,
+    settings: State<'_, SettingsStore>,
 ) -> Result<ProjectionStatus, CommandError> {
     require_control_window(&window)?;
 
-    let status = windows::open_projection(&app)?;
+    let status = windows::open_projection(&app, settings.get()?.projection_mode)?;
     emit_projection_status(&app, &status);
     Ok(status)
 }
@@ -237,12 +259,13 @@ pub fn cmd_open_projection(
 pub fn cmd_close_projection(
     app: AppHandle,
     window: WebviewWindow,
+    settings: State<'_, SettingsStore>,
 ) -> Result<ProjectionStatus, CommandError> {
     require_control_window(&window)?;
 
     // Nessun emit qui: la finestra emette `projection:status {open:false}` alla chiusura
     // (`CloseRequested`/`Destroyed`), evitando il doppio evento.
-    windows::close_projection(&app)
+    windows::close_projection(&app, settings.get()?.projection_mode)
 }
 
 /// Normalizza il logo scelto e aggiorna `settings.logo_path` (logica dietro `cmd_set_logo`).

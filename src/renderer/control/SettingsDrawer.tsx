@@ -7,8 +7,10 @@ import {
   creditValue,
   emailHref,
   MAX_TITLE_LENGTH,
+  PROJECTION_MODE_OPTIONS,
   THEME_OPTIONS,
   websiteHref,
+  type ProjectionMode,
   type Settings,
   type Theme,
 } from "../../shared/settings";
@@ -82,6 +84,11 @@ export function SettingsDrawer({
   function changeTheme(theme: Theme) {
     if (saving || theme === settings.theme) return;
     onSave({ ...settings, theme });
+  }
+
+  function changeProjectionMode(mode: ProjectionMode) {
+    if (saving || mode === settings.projection_mode) return;
+    onSave({ ...settings, projection_mode: mode });
   }
 
   async function openCreditLink(href: string) {
@@ -223,6 +230,39 @@ export function SettingsDrawer({
                     {logoError}
                   </p>
                 )}
+              </section>
+
+              <section>
+                <h3 className="section-title">Proiezione</h3>
+                <div className="flex flex-col gap-2">
+                  {PROJECTION_MODE_OPTIONS.map((option) => (
+                    <label
+                      key={option.value}
+                      className="theme-option"
+                      data-selected={settings.projection_mode === option.value}
+                    >
+                      <input
+                        type="radio"
+                        name="projection-mode"
+                        className="mt-1 accent-[var(--brand)]"
+                        value={option.value}
+                        checked={settings.projection_mode === option.value}
+                        disabled={saving}
+                        onChange={() => changeProjectionMode(option.value)}
+                      />
+                      <span>
+                        <span className="block font-semibold">{option.label}</span>
+                        <span className="block text-xs text-[var(--text-muted)]">
+                          {option.hint}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-[var(--text-muted)]">
+                  Il cambio si applica subito: se la proiezione è aperta viene riaperta nella
+                  modalità scelta (la partita non viene toccata).
+                </p>
               </section>
 
               <section>

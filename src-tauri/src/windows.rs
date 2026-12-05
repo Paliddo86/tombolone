@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize
 use crate::commands::CommandError;
 use crate::events::PROJECTION_STATUS_EVENT;
 use crate::monitor::{choose_projection_monitor, MonitorInfo};
+use crate::settings::ProjectionMode;
 
 pub const PROJECTION_LABEL: &str = "projection";
 /// Entry Vite della proiezione, relativa a `frontendDist`.
@@ -15,6 +16,11 @@ pub const PROJECTION_ENTRY: &str = "projection.html";
 const PROJECTION_TITLE: &str = "Tombolone — Proiezione";
 const FALLBACK_WIDTH: f64 = 1280.0;
 const FALLBACK_HEIGHT: f64 = 720.0;
+/// In modalità finestra la proiezione occupa il 70% del monitor scelto.
+pub const WINDOWED_RATIO: f64 = 0.7;
+/// Sotto questa dimensione (unità logiche) il tabellone non è più leggibile: il builder la impone.
+pub const WINDOWED_MIN_WIDTH: f64 = 800.0;
+pub const WINDOWED_MIN_HEIGHT: f64 = 600.0;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ProjectionStatus {
@@ -22,13 +28,90 @@ pub struct ProjectionStatus {
     pub monitor: Option<String>,
     /// `true` quando era disponibile un solo schermo e la finestra non è a copertura totale.
     pub fallback: bool,
+    pub mode: ProjectionMode,
+    /// Sulle finestre esistenti è lo stato reale (`is_resizable`), altrimenti deriva dalla modalità.
+    pub resizable: bool,
 }
 
-/// Apre la proiezione. Idempotente: se la finestra esiste la riporta in primo piano.
-pub fn open_projection(app: &AppHandle) -> Result<ProjectionStatus, CommandError> {
+impl ProjectionStatus {
+    fn closed(mode: ProjectionMode) -> Self {
+        Self {
+            open: false,
+            monitor: None,
+            fallback: false,
+            mode,
+            resizable: mode == ProjectionMode::Windowed,
+        }
+    }
+}
+
+/// Geometria (unità LOGICHE) della proiezione in modalità finestra.
+///
+/// Regole: 70% del monitor, minimo 800×600, centrata sul monitor di destinazione e clampata al suo
+/// rect (un monitor più piccolo del minimo non deve produrre coordinate fuori schermo).
+pub fn windowed_geometry(
+    monitor_position: (i32, i32),
+    monitor_size: (u32, u32),
+    scale_factor: f64,
+) -> WindowedGeometry {
+    let scale = if scale_factor > 0.0 { scale_factor } else { 1.0 };
+    let monitor_width = monitor_size.0 as f64 / scale;
+    let monitor_height = monitor_size.1 as f64 / scale;
+    let monitor_x = monitor_position.0 as f64 / scale;
+    let monitor_y = monitor_position.1 as f64 / scale;
+
+    let width = (monitor_width * WINDOWED_RATIO)
+        .max(WINDOWED_MIN_WIDTH)
+        .min(monitor_width);
+    let height = (monitor_height * WINDOWED_RATIO)
+        .max(WINDOWED_MIN_HEIGHT)
+        .min(monitor_height);
+
+    let centered_x = monitor_x + (monitor_width - width) / 2.0;
+    let centered_y = monitor_y + (monitor_height - height) / 2.0;
+
+    WindowedGeometry {
+        x: centered_x.clamp(monitor_x, (monitor_x + monitor_width - width).max(monitor_x)),
+        y: centered_y.clamp(monitor_y, (monitor_y + monitor_height - height).max(monitor_y)),
+        width,
+        height,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WindowedGeometry {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Apre la proiezione nella modalità richiesta. Idempotente: se la finestra esiste la riporta in
+/// primo piano (il cambio di modalità passa da `reopen_projection`).
+pub fn open_projection(
+    app: &AppHandle,
+    mode: ProjectionMode,
+) -> Result<ProjectionStatus, CommandError> {
+    open_projection_with_focus(app, mode, true)
+}
+
+/// `take_focus = false` serve alla riapertura dopo un cambio impostazioni: l'utente sta lavorando
+/// nel drawer del controllo e non va portato sul proiettore.
+fn open_projection_with_focus(
+    app: &AppHandle,
+    mode: ProjectionMode,
+    take_focus: bool,
+) -> Result<ProjectionStatus, CommandError> {
     if let Some(window) = app.get_webview_window(PROJECTION_LABEL) {
         // Doppio click su "Apri proiezione": niente seconde finestre, solo focus.
-        match window.show().and_then(|()| window.set_focus()) {
+        let shown = window.show().and_then(|()| {
+            if take_focus {
+                window.set_focus()
+            } else {
+                Ok(())
+            }
+        });
+        match shown {
             Ok(()) => {
                 return Ok(ProjectionStatus {
                     open: true,
@@ -36,6 +119,8 @@ pub fn open_projection(app: &AppHandle) -> Result<ProjectionStatus, CommandError
                         .current_monitor()?
                         .and_then(|monitor| monitor.name().cloned()),
                     fallback: is_single_screen(app),
+                    mode,
+                    resizable: window.is_resizable().unwrap_or(mode == ProjectionMode::Windowed),
                 });
             }
             // Finestra già in chiusura: si prosegue con la ricreazione (con retry).
@@ -43,6 +128,10 @@ pub fn open_projection(app: &AppHandle) -> Result<ProjectionStatus, CommandError
                 "[projection] finestra esistente non riutilizzabile ({error}); la ricreo"
             ),
         }
+    }
+
+    if mode == ProjectionMode::Windowed {
+        return open_windowed_projection(app, take_focus);
     }
 
     match resolve_target_monitor(app)? {
@@ -65,15 +154,19 @@ pub fn open_projection(app: &AppHandle) -> Result<ProjectionStatus, CommandError
                     .inner_size(size.width as f64 / scale, size.height as f64 / scale)
             })?;
 
-            watch_projection_lifecycle(app, &window);
+            watch_projection_lifecycle(app, &window, ProjectionMode::Fullscreen);
             cover_monitor(&window, &monitor)?;
             window.show()?;
-            window.set_focus()?;
+            if take_focus {
+                window.set_focus()?;
+            }
 
             Ok(ProjectionStatus {
                 open: true,
                 monitor: monitor.name().cloned(),
                 fallback: false,
+                mode: ProjectionMode::Fullscreen,
+                resizable: false,
             })
         }
         None => {
@@ -90,23 +183,128 @@ pub fn open_projection(app: &AppHandle) -> Result<ProjectionStatus, CommandError
                     .visible(false)
             })?;
 
-            watch_projection_lifecycle(app, &window);
+            watch_projection_lifecycle(app, &window, ProjectionMode::Fullscreen);
             window.show()?;
-            window.set_focus()?;
+            if take_focus {
+                window.set_focus()?;
+            }
 
             Ok(ProjectionStatus {
                 open: true,
                 monitor: None,
                 fallback: true,
+                mode: ProjectionMode::Fullscreen,
+                resizable: false,
             })
         }
+    }
+}
+
+/// Modalità finestra: decorazioni native, ridimensionabile, 70% del monitor scelto (o del primario
+/// se non c'è un secondo schermo). Nessuna copertura totale e nessun fullscreen.
+fn open_windowed_projection(
+    app: &AppHandle,
+    take_focus: bool,
+) -> Result<ProjectionStatus, CommandError> {
+    let target = resolve_target_monitor(app)?;
+    let geometry_monitor = match target.clone() {
+        Some(monitor) => Some(monitor),
+        None => app.primary_monitor()?,
+    };
+    let monitor_name = geometry_monitor
+        .as_ref()
+        .and_then(|monitor| monitor.name().cloned());
+
+    let window = build_projection_window(app, |builder| {
+        let builder = builder
+            .title(PROJECTION_TITLE)
+            .decorations(true)
+            .resizable(true)
+            .skip_taskbar(false)
+            .min_inner_size(WINDOWED_MIN_WIDTH, WINDOWED_MIN_HEIGHT)
+            .visible(false);
+
+        match &geometry_monitor {
+            Some(monitor) => {
+                let geometry = windowed_geometry(
+                    (monitor.position().x, monitor.position().y),
+                    (monitor.size().width, monitor.size().height),
+                    monitor.scale_factor(),
+                );
+                builder
+                    .position(geometry.x, geometry.y)
+                    .inner_size(geometry.width, geometry.height)
+            }
+            // Nessun monitor interrogabile: finestra di ripiego centrata dal sistema.
+            None => builder
+                .inner_size(FALLBACK_WIDTH, FALLBACK_HEIGHT)
+                .center(),
+        }
+    })?;
+
+    watch_projection_lifecycle(app, &window, ProjectionMode::Windowed);
+    window.show()?;
+    if take_focus {
+        window.set_focus()?;
+    }
+
+    Ok(ProjectionStatus {
+        open: true,
+        monitor: monitor_name,
+        fallback: is_single_screen(app),
+        mode: ProjectionMode::Windowed,
+        resizable: true,
+    })
+}
+
+/// `true` se la finestra di proiezione esiste in questo momento.
+pub fn is_projection_open(app: &AppHandle) -> bool {
+    app.get_webview_window(PROJECTION_LABEL).is_some()
+}
+
+/// Chiude e riapre la proiezione nella nuova modalità (usato al cambio `projection_mode`).
+pub fn reopen_projection(
+    app: &AppHandle,
+    mode: ProjectionMode,
+) -> Result<ProjectionStatus, CommandError> {
+    if let Some(window) = app.get_webview_window(PROJECTION_LABEL) {
+        window.close()?;
+        wait_until_closed(app, Duration::from_millis(2000));
+
+        if let Some(window) = app.get_webview_window(PROJECTION_LABEL) {
+            // La chiusura ordinata non è bastata: distruzione esplicita, poi si riprova.
+            eprintln!("[projection] finestra ancora presente dopo close(); la distruggo");
+            let _ = window.destroy();
+            wait_until_closed(app, Duration::from_millis(1000));
+        }
+    }
+
+    // Riapertura da cambio impostazioni: il focus resta nel controllo. `show()` porta comunque
+    // la finestra in primo piano su macOS, quindi si riattiva esplicitamente la finestra di
+    // controllo (l'utente sta lavorando nel drawer).
+    let status = open_projection_with_focus(app, mode, false)?;
+    if let Some(control) = app.get_webview_window(crate::commands::CONTROL_WINDOW_LABEL) {
+        let _ = control.set_focus();
+    }
+    Ok(status)
+}
+
+fn wait_until_closed(app: &AppHandle, timeout: Duration) {
+    let deadline = std::time::Instant::now() + timeout;
+    while app.get_webview_window(PROJECTION_LABEL).is_some()
+        && std::time::Instant::now() < deadline
+    {
+        std::thread::sleep(Duration::from_millis(40));
     }
 }
 
 /// Stato corrente della proiezione, ricostruito dallo stato reale delle finestre/monitor.
 /// Serve alla proiezione per conoscere il proprio contesto all'avvio (l'evento broadcast al
 /// momento dell'apertura può arrivare prima che la webview sia in ascolto).
-pub fn projection_status(app: &AppHandle) -> Result<ProjectionStatus, CommandError> {
+pub fn projection_status(
+    app: &AppHandle,
+    mode: ProjectionMode,
+) -> Result<ProjectionStatus, CommandError> {
     let window = app.get_webview_window(PROJECTION_LABEL);
     let monitor = match &window {
         Some(window) => window
@@ -114,24 +312,29 @@ pub fn projection_status(app: &AppHandle) -> Result<ProjectionStatus, CommandErr
             .and_then(|monitor| monitor.name().cloned()),
         None => None,
     };
+    let resizable = match &window {
+        Some(window) => window.is_resizable()?,
+        None => mode == ProjectionMode::Windowed,
+    };
 
     Ok(ProjectionStatus {
         open: window.is_some(),
         monitor,
         fallback: window.is_some() && is_single_screen(app),
+        mode,
+        resizable,
     })
 }
 
 /// Chiude la proiezione se esiste. Idempotente: nessun errore se la finestra non c'è.
-pub fn close_projection(app: &AppHandle) -> Result<ProjectionStatus, CommandError> {
+pub fn close_projection(
+    app: &AppHandle,
+    mode: ProjectionMode,
+) -> Result<ProjectionStatus, CommandError> {
     if let Some(window) = app.get_webview_window(PROJECTION_LABEL) {
         window.close()?;
     }
-    Ok(ProjectionStatus {
-        open: false,
-        monitor: None,
-        fallback: false,
-    })
+    Ok(ProjectionStatus::closed(mode))
 }
 
 /// Crea la finestra di proiezione; se il label è ancora occupato da una finestra in chiusura
@@ -169,7 +372,11 @@ fn build_projection_window(
 ///
 /// `CloseRequested` e `Destroyed` possono arrivare entrambi: si emette una volta sola. L'evento
 /// serve a coprire anche la chiusura nativa, dove nessun comando IPC viene invocato.
-fn watch_projection_lifecycle(app: &AppHandle, window: &WebviewWindow) {
+fn watch_projection_lifecycle(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    mode: ProjectionMode,
+) {
     let app_handle = app.clone();
     let already_emitted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
@@ -182,11 +389,7 @@ fn watch_projection_lifecycle(app: &AppHandle, window: &WebviewWindow) {
             return;
         }
 
-        let status = ProjectionStatus {
-            open: false,
-            monitor: None,
-            fallback: false,
-        };
+        let status = ProjectionStatus::closed(mode);
         if let Err(error) = app_handle.emit(PROJECTION_STATUS_EVENT, &status) {
             eprintln!("[projection] emit {PROJECTION_STATUS_EVENT} su chiusura fallito: {error}");
         }
@@ -244,4 +447,93 @@ fn cover_monitor(window: &WebviewWindow, monitor: &Monitor) -> Result<(), Comman
     // Limite noto: la menu bar resta disegnata sopra; l'alternativa documentata, se serve
     // coprirla, è `set_simple_fullscreen(true)` (non crea uno Space).
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_close(actual: f64, expected: f64) {
+        assert!(
+            (actual - expected).abs() < 0.01,
+            "atteso {expected}, ottenuto {actual}"
+        );
+    }
+
+    #[test]
+    fn windowed_geometry_is_seventy_percent_and_centered() {
+        let geometry = windowed_geometry((0, 0), (1920, 1080), 1.0);
+
+        assert_close(geometry.width, 1344.0);
+        assert_close(geometry.height, 756.0);
+        assert_close(geometry.x, 288.0);
+        assert_close(geometry.y, 162.0);
+    }
+
+    #[test]
+    fn windowed_geometry_keeps_the_minimum_size() {
+        let geometry = windowed_geometry((0, 0), (1024, 600), 1.0);
+
+        assert_close(geometry.width, WINDOWED_MIN_WIDTH);
+        assert_close(geometry.height, WINDOWED_MIN_HEIGHT);
+        assert_close(geometry.x, 112.0);
+        assert_close(geometry.y, 0.0);
+    }
+
+    #[test]
+    fn windowed_geometry_is_relative_to_the_chosen_monitor() {
+        // Secondo monitor a destra del primario: la finestra deve restare su quello.
+        let geometry = windowed_geometry((1920, 0), (1920, 1080), 1.0);
+
+        assert_close(geometry.x, 2208.0);
+        assert_close(geometry.y, 162.0);
+    }
+
+    #[test]
+    fn windowed_geometry_uses_logical_units_on_retina() {
+        // 2560×1440 fisici a scale 2 = 1280×720 logici.
+        let geometry = windowed_geometry((0, 0), (2560, 1440), 2.0);
+
+        assert_close(geometry.width, 896.0);
+        assert_close(geometry.height, 600.0);
+        assert_close(geometry.x, 192.0);
+        assert_close(geometry.y, 60.0);
+    }
+
+    #[test]
+    fn windowed_geometry_falls_back_to_scale_one_on_invalid_scale() {
+        let geometry = windowed_geometry((0, 0), (1920, 1080), 0.0);
+
+        assert_close(geometry.width, 1344.0);
+        assert_close(geometry.height, 756.0);
+    }
+
+    #[test]
+    fn windowed_geometry_clamps_inside_small_monitors() {
+        // Monitor più basso del minimo: la finestra resta dentro il rect, senza y negative.
+        let geometry = windowed_geometry((0, 0), (1200, 500), 1.0);
+
+        assert_close(geometry.width, 840.0);
+        assert_close(geometry.height, 500.0);
+        assert_close(geometry.x, 180.0);
+        assert_close(geometry.y, 0.0);
+    }
+
+    #[test]
+    fn projection_status_exposes_mode_and_resizable() {
+        let open = ProjectionStatus {
+            open: true,
+            monitor: Some("HDMI".to_string()),
+            fallback: false,
+            mode: ProjectionMode::Windowed,
+            resizable: true,
+        };
+        let json = serde_json::to_string(&open).expect("serializzazione");
+        assert!(json.contains("\"mode\":\"windowed\""), "{json}");
+        assert!(json.contains("\"resizable\":true"), "{json}");
+
+        let closed = ProjectionStatus::closed(ProjectionMode::Fullscreen);
+        assert!(!closed.open);
+        assert!(!closed.resizable);
+    }
 }
