@@ -3,12 +3,12 @@
 Tabellone di tombola **desktop e offline** (numeri 1–90) con doppia finestra: **controllo** per
 estrarre i numeri e **proiezione** a schermo pieno su secondo monitor o proiettore.
 
-![versione](https://img.shields.io/badge/versione-0.1.0-0E6B46)
+![versione](https://img.shields.io/badge/versione-1.0.0-C2410C)
 ![piattaforme](https://img.shields.io/badge/piattaforme-macOS%20%7C%20Windows-18241F)
 ![licenza](https://img.shields.io/badge/licenza-PolyForm%20Noncommercial%201.0.0-C2410C)
 ![offline](https://img.shields.io/badge/rete-nessuna%20richiesta-E8B33A)
 
-> Stato: **beta utilizzabile** (v0.1.0). Funziona su macOS (Intel e Apple Silicon) e Windows;
+> Stato: **v1.0.0** (prima release stabile). Funziona su macOS (Intel e Apple Silicon) e Windows;
 > l'app non è firmata né notarizzata.
 
 ## A cosa serve
@@ -216,19 +216,20 @@ suffissi: i prefissi tipo `-rc.1` non passano il controllo versione). Il workflo
 
 ### Prova a secco (senza tag)
 
-Da GitHub: *Actions → release → Run workflow* con `dry_run: true` e, se vuoi, `tag: v0.1.0` per
+Da GitHub: *Actions → release → Run workflow* con `dry_run: true` e, se vuoi, `tag: v1.0.0` per
 verificare il controllo versione. Con `dry_run` il job `release` non gira: restano solo gli artifact
 (scaricabili per 7 giorni). Senza input `tag` non viene creata alcuna release.
 
 ### Cosa resta manuale
 
-- **Il tag:** nessun tag `v1.0.0` esiste ancora. Va creato solo quando l'utente decide che la
-  versione è pronta (dopo aver provato l'app buildata in locale).
+- **Il tag:** `v1.0.0` è stato creato e pushato; una nuova release parte solo con un nuovo tag
+  (es. `v1.0.1`), dopo aver verificato l'app buildata in locale.
 - **Secret di firma** (`APPLE_*`, e in futuro il code signing Windows): senza secret la release è
   non firmata e le note lo dichiarano.
 - **Revisione e pubblicazione della draft:** la CI crea solo la draft; titolo, note e allegati vanno
   controllati e la release si pubblica con `gh release edit v1.0.0 --draft=false` (o dal pulsante
-  GitHub).
+  GitHub). Finché resta **draft**, GitHub non la mostra come *Latest*: la dicitura *Latest* viene
+  assegnata al momento della pubblicazione (ed è la release non-draft più recente).
 - **Test degli installer su macchina pulita** (macOS e Windows) prima di pubblicare.
 
 ## Uso rapido
