@@ -34,9 +34,10 @@ Due finestre, un solo stato:
   finestra: nessuno scroll, numeri centrati, cifre grandi.
 - **Estrazione** con click sulla cella del tabellone (i numeri sono bottoni, quindi raggiungibili
   anche da tastiera con Tab + Invio).
-- **Numeri estratti evidenziati in modo permanente**, con stato leggibile anche senza distinguere i
-  colori: riempimento invertito, bordo interno spesso, trama diagonale e numero sottolineato
-  (quattro segnali, due non cromatici); l'ultimo estratto ha un anello luminoso.
+- **Numeri estratti evidenziati in modo permanente**: cella piena arancio chiaro con numero quasi
+  nero (contrasto 8.19:1) e stato leggibile anche senza distinguere i colori grazie a due segnali
+  non cromatici (numero in grassetto 900 e bordo interno spesso, senza trame né barre); l'ultimo
+  estratto ha un anello luminoso.
 - **Annulla ultima** estrazione e **Reset partita** con conferma in-app (niente `confirm()` del
   browser), con focus trap e chiusura con Esc.
 - **Storico ultimi 6** numeri in ordine di uscita, con il più recente evidenziato e placeholder per

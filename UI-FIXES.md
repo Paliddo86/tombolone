@@ -460,4 +460,12 @@ tema), da `c52b1b7`:
 - **Nota single-monitor**: il banner è diventato una nota discreta in fondo alla finestra (font
   `clamp(10px, 1.2vmin, 14px)`, testo al 55%, nessun bordo/fondo, `pointer-events: none`, 18 px di
   altezza) invece di una banda colorata sopra il tabellone.
+- **Cella estratta (rifinitura su richiesta utente)**: il riempimento è ora **pieno arancio chiaro**
+  (`#FB923C`) con numero quasi nero (`#1A1207`, contrasto **8.19:1**, AAA per testo grande) e bordo
+  interno `#9A3412` (3.23:1 sul riempimento). Rimosse la trama diagonale e la sottolineatura sotto
+  il numero; i segnali non cromatici sono **peso 900 del numero** e **bordo interno a 4 px circa**.
+  L'anello dell'ultimo estratto e `aria-pressed` restano invariati. Stessi token nella proiezione
+  (su fondo nero: riempimento 9.28:1 rispetto allo sfondo, bordo `#7C2D12` a 4.14:1 sul pieno).
+  Tema scuro: stesso arancio chiaro con testo scuro; tema alto contrasto: giallo `#FFD400` con
+  numero nero (14.67:1), invariato.
 - **Chiusura app**: chiudere la finestra di controllo termina il processo e chiude la proiezione.

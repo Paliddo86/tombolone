@@ -75,9 +75,27 @@ describe("CSS proiezione: banda header e palette", () => {
     expect(root).toContain("--projection-bg: #000000");
     expect(root).toContain("--cell-bg: #ffffff");
     expect(root).toContain("--cell-ink: #12160f");
-    expect(root).toContain("--drawn-bg: #f97316");
+    expect(root).toContain("--drawn-bg: #fb923c");
     expect(root).toContain("--drawn-ink: #1a1207");
     expect(root).toContain("--ring: #fdba74");
+  });
+
+  it("la cella estratta è piena: niente trama, niente sottolineatura", () => {
+    const drawn = rule('.cell[data-drawn="true"]');
+    expect(drawn).toContain("background-color: var(--drawn-bg)");
+    expect(drawn).toContain("box-shadow: inset 0 0 0 4px var(--drawn-ring)");
+    expect(drawn).not.toContain("background-image");
+    expect(drawn).not.toContain("repeating-linear-gradient");
+
+    const drawnNumber = rule('.cell[data-drawn="true"] > span');
+    expect(drawnNumber).toContain("font-weight: 900");
+    expect(drawnNumber).not.toContain("text-decoration");
+    expect(drawnNumber).not.toContain("underline");
+  });
+
+  it("il foglio di stile non contiene più trame sulle celle", () => {
+    // L'unica sottolineatura rimasta è quella dei link nei crediti (.credit-link), non delle celle.
+    expect(css).not.toContain("repeating-linear-gradient");
   });
 
   it("il titolo può restringersi senza uscire: min-width 0 + ellipsis", () => {
