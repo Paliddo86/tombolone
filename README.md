@@ -3,13 +3,13 @@
 Tabellone di tombola **desktop e offline** (numeri 1–90) con doppia finestra: **controllo** per
 estrarre i numeri e **proiezione** a schermo pieno su secondo monitor o proiettore.
 
-![versione](https://img.shields.io/badge/versione-1.0.0-C2410C)
+![versione](https://img.shields.io/badge/versione-1.0.1-C2410C)
 ![piattaforme](https://img.shields.io/badge/piattaforme-macOS%20%7C%20Windows-18241F)
 ![licenza](https://img.shields.io/badge/licenza-PolyForm%20Noncommercial%201.0.0-C2410C)
-![offline](https://img.shields.io/badge/rete-nessuna%20richiesta-E8B33A)
+![rete](https://img.shields.io/badge/rete-solo%20controllo%20aggiornamenti-E8B33A)
 
-> Stato: **v1.0.0** (prima release stabile). Funziona su macOS (Intel e Apple Silicon) e Windows;
-> l'app non è firmata né notarizzata.
+> Stato: **v1.0.1**. Funziona su macOS (Intel e Apple Silicon) e Windows; l'app non è firmata né
+> notarizzata.
 
 ## A cosa serve
 
@@ -58,7 +58,12 @@ Due finestre, un solo stato:
 - **Impostazioni persistenti**: titolo, logo, tema, modalità proiezione, visibilità di titolo/logo
   nella proiezione.
 - **Scheda Informazioni / Crediti** in sola lettura (autore, versione, stack, licenza).
-- **Tutto offline**: nessuna richiesta di rete, nessun servizio esterno, nessuna telemetria.
+- **Tutto offline per giocare**: nessuna richiesta di rete, nessun servizio esterno, nessuna
+  telemetria.
+- **Avviso di aggiornamento** (solo se c'è rete): all'avvio l'app chiede a GitHub l'ultima release
+  pubblicata e, se è più nuova, mostra un banner con le note e un pulsante che scarica l'installer
+  per il proprio OS/architettura. Nessuna installazione automatica e nessun dato inviato; il banner
+  si può chiudere (*Più tardi*) o saltare per quella versione.
 
 ## Installazione (utente finale)
 
@@ -278,9 +283,9 @@ cartella (anche le impostazioni).
 
 | Suite | Comando | Stato |
 |---|---|---|
-| Rust (unit) | `cd src-tauri && cargo test` | **80** test verdi |
+| Rust (unit) | `cd src-tauri && cargo test` | **99** test verdi |
 | Rust (lint) | `cargo clippy --all-targets -- -D warnings` | pulito |
-| Frontend (unit) | `npm run test:run` | **27** test verdi (4 file) |
+| Frontend (unit) | `npm run test:run` | **57** test verdi (9 file) |
 | Build frontend | `npm run build` | ok, `dist/index.html` + `dist/projection.html` |
 
 Copertura: invarianti di gioco e revisione, persistenza partita (roundtrip, corruzione, backup,
@@ -299,6 +304,8 @@ form impostazioni.
   proiettore può causare schermo nero. Con un solo monitor la modalità schermo intero ripiega su una
   finestra 1280×720 e la proiezione mostra una nota discreta in basso ("Nessun secondo monitor
   rilevato"), senza rubare spazio al tabellone.
+- **Windows proiezione**: la finestra è **borderless always-on-top** (niente fullscreen nativo); in
+  alcune configurazioni la taskbar può comunque comparire sopra la proiezione.
 - **DMG**: in automazione (senza Finder interattivo) il bundler di Tauri non riesce a impaginare
   l'immagine (`AppleEvent timeout -1712`); `npm run build:mac` lo crea comunque con `hdiutil`
   (immagine valida, senza sfondo personalizzato).
