@@ -32,9 +32,11 @@ Due finestre, un solo stato:
 
 - **Tabellone 1–90** in griglia 10×9 con **celle quadrate** che si ridimensionano insieme alla
   finestra: nessuno scroll, numeri centrati, cifre grandi.
-- **Estrazione** con click sulla cella oppure digitando il numero e premendo Invio.
+- **Estrazione** con click sulla cella del tabellone (i numeri sono bottoni, quindi raggiungibili
+  anche da tastiera con Tab + Invio).
 - **Numeri estratti evidenziati in modo permanente**, con stato leggibile anche senza distinguere i
-  colori (riempimento + bordo spesso + spunta + trama); l'ultimo estratto ha un anello luminoso.
+  colori: riempimento invertito, bordo interno spesso, trama diagonale e numero sottolineato
+  (quattro segnali, due non cromatici); l'ultimo estratto ha un anello luminoso.
 - **Annulla ultima** estrazione e **Reset partita** con conferma in-app (niente `confirm()` del
   browser), con focus trap e chiusura con Esc.
 - **Storico ultimi 6** numeri in ordine di uscita, con il più recente evidenziato e placeholder per
@@ -42,13 +44,17 @@ Due finestre, un solo stato:
 - **Finestra di proiezione** su monitor secondario in modalità borderless a copertura totale,
   oppure in **modalità finestra ridimensionabile** (decorazioni di sistema, minimo 800×600):
   la scelta si fa dalle impostazioni e si applica subito.
-- **Titolo personalizzabile e logo custom** nella banda in alto della proiezione: il logo sta in una
-  riga dedicata e **non copre mai il tabellone** (ellipsis sul titolo lungo, `object-fit: contain`
-  sul logo).
-- **Tre temi** (Classica, Scura, Alto contrasto) applicati in modo coerente a controllo e proiezione.
+- **Titolo personalizzabile e logo custom** nella banda in alto della proiezione: la banda è una riga
+  dedicata **sopra** il tabellone e nulla sta dietro al tabellone (ellipsis sul titolo lungo,
+  `object-fit: contain` sul logo). **Titolo e logo si possono nascondere singolarmente**: se
+  disattivi entrambi la banda collassa e il tabellone occupa tutto lo schermo.
+- **Tre temi** (Classica arancio, Scura, Alto contrasto) applicati in modo coerente a controllo e
+  proiezione; il tema chiaro usa un arancio `#C2410C` scelto per rispettare il contrasto AA con il
+  testo chiaro.
 - **Persistenza automatica della partita**: chiudendo l'app e riaprendola i numeri estratti sono
   ancora lì (salvataggio con debounce 200 ms, flush su chiusura).
-- **Impostazioni persistenti**: titolo, logo, tema, modalità proiezione.
+- **Impostazioni persistenti**: titolo, logo, tema, modalità proiezione, visibilità di titolo/logo
+  nella proiezione.
 - **Scheda Informazioni / Crediti** in sola lettura (autore, versione, stack, licenza).
 - **Tutto offline**: nessuna richiesta di rete, nessun servizio esterno, nessuna telemetria.
 
@@ -226,9 +232,10 @@ verificare il controllo versione. Con `dry_run` il job `release` non gira: resta
 ## Uso rapido
 
 1. Apri **Tombolone**.
-2. Click su un numero (o digita il numero e premi Invio) per estrarlo.
+2. Click su un numero del tabellone per estrarlo (i numeri si raggiungono anche con Tab + Invio).
 3. Premi **Apri proiezione** e trascina la finestra sul proiettore/secondo monitor.
-4. Le impostazioni (titolo, logo, tema, modalità) stanno dietro il bottone **Impostazioni**.
+4. Le impostazioni (titolo, logo, tema, modalità, visibilità titolo/logo) stanno dietro il bottone
+   **Impostazioni**.
 5. A fine partita **Reset partita** (chiede conferma); alla riapertura la partita è ancora lì.
 
 ## Dove sono i dati
@@ -237,7 +244,7 @@ Tutto in locale, nella directory di configurazione dell'app:
 
 | File | Contenuto |
 |---|---|
-| `settings.json` | titolo, logo, tema, modalità proiezione, dati autore |
+| `settings.json` | titolo, logo, tema, modalità proiezione, visibilità titolo/logo, dati autore |
 | `state.json` | partita corrente (numeri estratti in ordine, revisione) |
 | `state.json.bak` | copia di sicurezza della partita precedente |
 | `logo.png` | logo normalizzato (max 1024 px lato lungo) |
@@ -268,16 +275,17 @@ cartella (anche le impostazioni).
 
 | Suite | Comando | Stato |
 |---|---|---|
-| Rust (unit) | `cd src-tauri && cargo test` | **76** test verdi |
+| Rust (unit) | `cd src-tauri && cargo test` | **80** test verdi |
 | Rust (lint) | `cargo clippy --all-targets -- -D warnings` | pulito |
-| Frontend (unit) | `npm run test:run` | **21** test verdi (4 file) |
+| Frontend (unit) | `npm run test:run` | **27** test verdi (4 file) |
 | Build frontend | `npm run build` | ok, `dist/index.html` + `dist/projection.html` |
 
 Copertura: invarianti di gioco e revisione, persistenza partita (roundtrip, corruzione, backup,
 debounce, nessun `.tmp` residuo), impostazioni (validazione, retrocompatibilità, modalità
-proiezione), logo (validazione, resize, data URL, orfani, rollback), selezione monitor e geometria
-della finestra, comandi IPC; lato frontend tipi/helper di gioco, parsing dell'input, validazione
-`mailto:`/`https:`, focus trap del drawer (jsdom) e form impostazioni.
+proiezione, visibilità titolo/logo), logo (validazione, resize, data URL, orfani, rollback),
+selezione monitor e geometria della finestra, comandi IPC; lato frontend tipi/helper di gioco,
+validazione `mailto:`/`https:`, focus trap del drawer (jsdom), header di proiezione condizionale e
+form impostazioni.
 
 ## Limiti noti
 
