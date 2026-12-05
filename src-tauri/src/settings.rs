@@ -629,14 +629,14 @@ mod tests {
     fn missing_logo_is_dropped_but_other_fields_survive() {
         let directory = test_dir("logo-gone");
         let path = directory.join(SETTINGS_FILE);
-        fs::write(
-            &path,
-            format!(
-                r#"{{ "title": "Festa", "theme": "dark", "logo_path": "{}" }}"#,
-                directory.join("sparito.png").display()
-            ),
-        )
-        .expect("scrittura fixture");
+        // JSON costruito con serde: su Windows il percorso contiene `\` che, interpolato a mano,
+        // rende il file non valido (`invalid escape`).
+        let fixture = serde_json::json!({
+            "title": "Festa",
+            "theme": "dark",
+            "logo_path": directory.join("sparito.png").display().to_string(),
+        });
+        fs::write(&path, fixture.to_string()).expect("scrittura fixture");
 
         let store = SettingsStore::load(path);
         let settings = store.get().expect("stato");
