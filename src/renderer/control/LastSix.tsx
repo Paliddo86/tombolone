@@ -13,8 +13,8 @@ export function LastSix({ last6 }: LastSixProps) {
   const lastFilledIndex = last6.length - 1;
 
   return (
-    <section className="min-w-0 flex-1 rounded-[18px] border border-[var(--panel-border)] bg-[var(--panel-bg)] px-4 py-3">
-      <header className="mb-2 flex items-baseline justify-between">
+    <section className="min-w-0 flex-1 rounded-[18px] border border-[var(--panel-border)] bg-[var(--panel-bg)] px-3 py-2">
+      <header className="mb-1.5 flex items-baseline justify-between">
         <h2 className="text-sm font-bold tracking-wide uppercase">Ultimi 6</h2>
         <span className="text-xs text-[var(--text-muted)]">uscita →</span>
       </header>

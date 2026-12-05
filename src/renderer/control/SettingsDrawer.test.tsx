@@ -149,3 +149,46 @@ describe("SettingsDrawer modalità proiezione", () => {
     expect(fullscreen.checked).toBe(false);
   });
 });
+
+describe("SettingsDrawer visibilità titolo/logo", () => {
+  it("mostra le due caselle con il testo di aiuto", () => {
+    render(<OpenDrawer />);
+
+    const titleToggle = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: /Mostra titolo nella proiezione/,
+    });
+    const logoToggle = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: /Mostra logo nella proiezione/,
+    });
+
+    expect(titleToggle.checked).toBe(true);
+    expect(logoToggle.checked).toBe(true);
+    screen.getByText(/Se disattivi entrambi, il tabellone occupa tutto lo schermo/);
+  });
+
+  it("salva la disattivazione del logo lasciando il titolo attivo", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(<OpenDrawer onSave={onSave} />);
+
+    await user.click(screen.getByRole("checkbox", { name: /Mostra logo nella proiezione/ }));
+
+    expect(onSave).toHaveBeenCalledTimes(1);
+    expect(onSave.mock.calls[0][0]).toMatchObject({ show_logo: false, show_title: true });
+  });
+
+  it("riflette i flag persistiti", () => {
+    render(
+      <OpenDrawer settings={{ ...DEFAULT_SETTINGS, show_title: false, show_logo: false }} />,
+    );
+
+    expect(
+      screen.getByRole<HTMLInputElement>("checkbox", { name: /Mostra titolo nella proiezione/ })
+        .checked,
+    ).toBe(false);
+    expect(
+      screen.getByRole<HTMLInputElement>("checkbox", { name: /Mostra logo nella proiezione/ })
+        .checked,
+    ).toBe(false);
+  });
+});

@@ -18,6 +18,10 @@ export interface Settings {
   logo_path: string | null;
   theme: Theme;
   projection_mode: ProjectionMode;
+  /** Mostra il titolo nella banda della proiezione (default true). */
+  show_title: boolean;
+  /** Mostra il logo nella banda della proiezione (default true). */
+  show_logo: boolean;
   author: AuthorInfo;
 }
 
@@ -56,6 +60,8 @@ export const DEFAULT_SETTINGS: Settings = {
   logo_path: null,
   theme: "classic",
   projection_mode: "fullscreen",
+  show_title: true,
+  show_logo: true,
   author: {
     name: "Paliddo86",
     email: null,
@@ -98,6 +104,8 @@ export function isSameSettings(left: Settings, right: Settings): boolean {
     left.title === right.title &&
     left.theme === right.theme &&
     left.projection_mode === right.projection_mode &&
+    left.show_title === right.show_title &&
+    left.show_logo === right.show_logo &&
     left.logo_path === right.logo_path &&
     left.author.name === right.author.name &&
     left.author.email === right.author.email &&

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { creditValue, emailHref, websiteHref } from "./settings";
+import {
+  creditValue,
+  DEFAULT_SETTINGS,
+  emailHref,
+  isSameSettings,
+  websiteHref,
+} from "./settings";
 
 describe("emailHref", () => {
   it("costruisce mailto per email valide", () => {
@@ -46,5 +52,18 @@ describe("creditValue", () => {
     expect(creditValue(null)).toBe("—");
     expect(creditValue("  ")).toBe("—");
     expect(creditValue("Paliddo86")).toBe("Paliddo86");
+  });
+});
+
+describe("visibility flag della proiezione", () => {
+  it("titolo e logo sono visibili di default", () => {
+    expect(DEFAULT_SETTINGS.show_title).toBe(true);
+    expect(DEFAULT_SETTINGS.show_logo).toBe(true);
+  });
+
+  it("isSameSettings considera i due flag", () => {
+    expect(isSameSettings(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS })).toBe(true);
+    expect(isSameSettings(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, show_title: false })).toBe(false);
+    expect(isSameSettings(DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, show_logo: false })).toBe(false);
   });
 });

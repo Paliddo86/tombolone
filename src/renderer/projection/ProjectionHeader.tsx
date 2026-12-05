@@ -2,33 +2,50 @@ import appIcon from "../../assets/app-icon.png";
 
 interface ProjectionHeaderProps {
   title: string;
-  /** Data URL del logo normalizzato; `null` = nessun logo custom, si usa il marchio app. */
+  /** Data URL del logo normalizzato; `null` = nessun logo custom, si usa l'icona app. */
   logoSrc?: string | null;
+  /** Con entrambi i flag a false il componente non renderizza nulla: il tabellone prende tutto. */
+  showTitle: boolean;
+  showLogo: boolean;
 }
 
 /**
  * Banda intestazione della proiezione: titolo a sinistra, logo a destra.
  *
- * È una riga reale della griglia (altezza `clamp`), mai un overlay: il tabellone riceve solo lo
- * spazio che resta. Il titolo è reso come testo, con ellipsis se supera lo spazio disponibile.
+ * È una riga reale del layout flex (altezza `clamp`), mai un overlay: il tabellone riceve solo lo
+ * spazio che resta. Titolo e logo sono indipendenti; se entrambi sono disattivati la banda collassa
+ * (`null`) e non resta spazio vuoto. Il titolo è testo, con ellipsis se troppo lungo.
  */
-export function ProjectionHeader({ title, logoSrc }: ProjectionHeaderProps) {
+export function ProjectionHeader({
+  title,
+  logoSrc,
+  showTitle,
+  showLogo,
+}: ProjectionHeaderProps) {
+  if (!showTitle && !showLogo) return null;
+
+  const variant = showTitle && showLogo ? "" : showTitle ? " projection-header--title-only" : " projection-header--logo-only";
+
   return (
-    <header className="projection-header">
-      <h1 className="projection-title" title={title}>
-        {title}
-      </h1>
-      <div className="projection-logo-slot">
-        {logoSrc ? (
-          <img className="projection-logo" src={logoSrc} alt="" />
-        ) : (
-          <img
-            className="projection-logo projection-logo--app"
-            src={appIcon}
-            alt="Tombolone"
-          />
-        )}
-      </div>
+    <header className={`projection-header${variant}`}>
+      {showTitle ? (
+        <h1 className="projection-title" title={title}>
+          {title}
+        </h1>
+      ) : null}
+      {showLogo ? (
+        <div className="projection-logo-slot">
+          {logoSrc ? (
+            <img className="projection-logo" src={logoSrc} alt="" />
+          ) : (
+            <img
+              className="projection-logo projection-logo--app"
+              src={appIcon}
+              alt="Tombolone"
+            />
+          )}
+        </div>
+      ) : null}
     </header>
   );
 }

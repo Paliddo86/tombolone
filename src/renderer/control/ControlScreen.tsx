@@ -202,7 +202,7 @@ export function ControlScreen() {
   return (
     <div className="h-full bg-[var(--app-bg)] text-[var(--text)]">
       <div className="flex h-full flex-col" inert={overlayOpen}>
-      <header className="flex shrink-0 items-center gap-4 border-b border-[var(--panel-border)] px-6 py-3">
+      <header className="flex shrink-0 items-center gap-4 border-b border-[var(--panel-border)] px-6 py-2">
         <h1 className="mr-auto text-2xl leading-tight font-extrabold tracking-tight">
           Tombolone
         </h1>
@@ -218,7 +218,7 @@ export function ControlScreen() {
         </button>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-4 p-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
         {/* Comandi e storico in una sola fascia: il tabellone prende tutta l'altezza che resta. */}
         <div className="flex shrink-0 flex-wrap items-center gap-4">
           <ActionBar
@@ -234,7 +234,7 @@ export function ControlScreen() {
           <LastSix last6={state.last6} />
         </div>
 
-        <main className="min-h-0 flex-1 rounded-[18px] border border-[var(--panel-border)] bg-[var(--panel-bg)] p-3">
+        <main className="min-h-0 flex-1 rounded-[18px] border border-[var(--panel-border)] bg-[var(--panel-bg)] p-2">
           <NumberBoard
             drawn={state.drawn}
             lastDrawn={lastDrawn}

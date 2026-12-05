@@ -217,20 +217,37 @@ button.cell:focus-visible {
 
 /* ---------- Proiezione: radice, banda header e palcoscenico ---------- */
 
+/* Layout a colonna: header e banner hanno altezza propria, il tabellone prende il resto.
+   Flex (non grid) così 0, 1 o 2 figli in testa non lasciano righe vuote. */
 .projection-root {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--projection-bg);
   color: var(--text);
 }
 
 .projection-header {
   display: grid;
+  flex: 0 0 auto;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: clamp(12px, 2vw, 48px);
   height: clamp(80px, 13vh, 240px);
   padding: 0 clamp(16px, 2.6vw, 64px);
   background: var(--projection-header-bg);
-  border-bottom: 2px solid var(--accent);
+  border-bottom: 2px solid var(--brand);
+}
+
+/* Varianti con un solo elemento: una colonna, niente spazio fantasma. */
+.projection-header--title-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.projection-header--logo-only {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: end;
 }
 
 .projection-title {
@@ -257,13 +274,16 @@ button.cell:focus-visible {
   image-rendering: auto;
 }
 
-/* Fallback: icona app, stessa identità di Dock/taskbar. */
+/* Fallback: icona app, stessa identità di Dock/taskbar ma attenuata (era percepita come sfondo).
+   Il logo custom scelto dall'utente resta a piena opacità. */
 .projection-logo--app {
-  height: 100%;
+  height: 78%;
+  opacity: 0.72;
   border-radius: 18%;
 }
 
 .projection-banner {
+  flex: 0 0 auto;
   margin: 0;
   padding: clamp(6px, 1vmin, 12px) clamp(16px, 2.6vw, 64px);
   border-bottom: 1px solid var(--accent);
@@ -274,6 +294,7 @@ button.cell:focus-visible {
 }
 
 .projection-stage {
+  flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
   padding: clamp(8px, 1.4vmin, 36px);

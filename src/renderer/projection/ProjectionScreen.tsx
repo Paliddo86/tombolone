@@ -52,8 +52,13 @@ export function ProjectionScreen() {
   }, []);
 
   return (
-    <div className="projection-root grid h-full grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden">
-      <ProjectionHeader title={settings.title} logoSrc={logoSrc} />
+    <div className="projection-root">
+      <ProjectionHeader
+        title={settings.title}
+        logoSrc={logoSrc}
+        showTitle={settings.show_title}
+        showLogo={settings.show_logo}
+      />
 
       {status?.fallback ? (
         <p className="projection-banner" role="status">

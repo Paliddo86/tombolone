@@ -75,6 +75,10 @@ pub struct Settings {
     /// Campo aggiunto dopo la v1: i `settings.json` esistenti senza la chiave restano validi e
     /// ricadono su `ProjectionMode::default()` grazie a `#[serde(default)]` sul container.
     pub projection_mode: ProjectionMode,
+    /// Mostra il titolo nella banda della proiezione (default: true).
+    pub show_title: bool,
+    /// Mostra il logo nella banda della proiezione (default: true).
+    pub show_logo: bool,
     pub author: AuthorInfo,
 }
 
@@ -85,6 +89,8 @@ impl Default for Settings {
             logo_path: None,
             theme: Theme::default(),
             projection_mode: ProjectionMode::default(),
+            show_title: true,
+            show_logo: true,
             author: AuthorInfo::default(),
         }
     }
@@ -177,6 +183,8 @@ pub fn validate(candidate: &Settings) -> Result<Settings, SettingsError> {
         logo_path: candidate.logo_path.clone(),
         theme: candidate.theme,
         projection_mode: candidate.projection_mode,
+        show_title: candidate.show_title,
+        show_logo: candidate.show_logo,
         author: candidate.author.clone(),
     })
 }
@@ -370,12 +378,62 @@ mod tests {
     }
 
     #[test]
+    fn visibility_flags_default_to_true() {
+        let settings = Settings::default();
+
+        assert!(settings.show_title, "titolo visibile di default");
+        assert!(settings.show_logo, "logo visibile di default");
+    }
+
+    #[test]
+    fn legacy_settings_without_visibility_flags_show_both() {
+        // settings.json scritto prima dell'introduzione dei flag: niente chiavi -> entrambi true.
+        let legacy = r#"{ "title": "Sala", "projection_mode": "windowed" }"#;
+
+        let parsed: Settings = serde_json::from_str(legacy).expect("settings legacy");
+
+        assert!(parsed.show_title);
+        assert!(parsed.show_logo);
+    }
+
+    #[test]
+    fn visibility_flags_roundtrip() {
+        let settings = Settings {
+            show_title: false,
+            show_logo: false,
+            ..Settings::default()
+        };
+
+        let json = serde_json::to_string(&settings).expect("serializzazione");
+        let parsed: Settings = serde_json::from_str(&json).expect("deserializzazione");
+
+        assert!(!parsed.show_title);
+        assert!(!parsed.show_logo);
+    }
+
+    #[test]
+    fn validate_preserves_visibility_flags() {
+        let candidate = Settings {
+            show_title: false,
+            show_logo: true,
+            ..Settings::default()
+        };
+
+        let validated = validate(&candidate).expect("valido");
+
+        assert!(!validated.show_title, "validate non deve azzerare i flag");
+        assert!(validated.show_logo);
+    }
+
+    #[test]
     fn settings_roundtrip_through_json() {
         let settings = Settings {
             title: "Tombolone di prova".to_string(),
             logo_path: Some(PathBuf::from("/tmp/logo.png")),
             theme: Theme::HighContrast,
             projection_mode: ProjectionMode::Windowed,
+            show_title: false,
+            show_logo: true,
             author: AuthorInfo::default(),
         };
 

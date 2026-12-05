@@ -91,6 +91,11 @@ export function SettingsDrawer({
     onSave({ ...settings, projection_mode: mode });
   }
 
+  function changeVisibility(field: "show_title" | "show_logo", visible: boolean) {
+    if (saving) return;
+    onSave({ ...settings, [field]: visible });
+  }
+
   async function openCreditLink(href: string) {
     try {
       await openUrl(href);
@@ -262,6 +267,32 @@ export function SettingsDrawer({
                 <p className="mt-2 text-xs text-[var(--text-muted)]">
                   Il cambio si applica subito: se la proiezione è aperta viene riaperta nella
                   modalità scelta (la partita non viene toccata).
+                </p>
+
+                <div className="mt-4 flex flex-col gap-2">
+                  <label className="theme-option" data-selected={settings.show_title}>
+                    <input
+                      type="checkbox"
+                      className="mt-1 accent-[var(--brand)]"
+                      checked={settings.show_title}
+                      disabled={saving}
+                      onChange={(event) => changeVisibility("show_title", event.currentTarget.checked)}
+                    />
+                    <span className="font-semibold">Mostra titolo nella proiezione</span>
+                  </label>
+                  <label className="theme-option" data-selected={settings.show_logo}>
+                    <input
+                      type="checkbox"
+                      className="mt-1 accent-[var(--brand)]"
+                      checked={settings.show_logo}
+                      disabled={saving}
+                      onChange={(event) => changeVisibility("show_logo", event.currentTarget.checked)}
+                    />
+                    <span className="font-semibold">Mostra logo nella proiezione</span>
+                  </label>
+                </div>
+                <p className="mt-2 text-xs text-[var(--text-muted)]">
+                  Se disattivi entrambi, il tabellone occupa tutto lo schermo.
                 </p>
               </section>
 
