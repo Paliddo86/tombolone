@@ -9,15 +9,15 @@
 |---|---|
 | `scripts/bump-version.mjs` (`npm run version:set`) | **implementato** — aggiorna package.json, tauri.conf.json, Cargo.toml e Cargo.lock; `--dry-run`; idempotente; nessuna azione git |
 | `scripts/check-version.sh` (`npm run version:check`) | **implementato** — usato dal `gate`, bloccante, usabile in locale |
-| Workflow unico `.github/workflows/release.yml` | **implementato** — `build.yml` rinominato; stadi `gate` → `build` → `release`, un solo job che crea la draft |
+| Workflow unico `.github/workflows/release.yml` | **implementato** — `build.yml` rinominato; stadi `gate` → `build` → `release`, un solo job che crea la release |
 | `build` senza release (solo artifact, retention 7 giorni) | **implementato** |
-| `release` con `gh release create --draft` e 4 artefatti | **implementato** — verifica nomi, tag esistente su origin, rifiuto se una release per quel tag esiste già |
+| `release` con `gh release create` e 4 artefatti | **implementato** — verifica nomi, tag esistente su origin, rifiuto se una release per quel tag esiste già; **pubblicata** di default, `--draft` solo su richiesta (§2.5) |
 | Note di release | **implementato** — `docs/release-notes-template.md` + `scripts/release-notes.mjs` (commit raggruppati per prefisso, avviso automatico build non firmata) |
-| Prova a secco via `workflow_dispatch` (`tag`, `dry_run`) | **implementato** — con `dry_run: true` nessuna release, solo artifact |
+| Prova a secco via `workflow_dispatch` (`tag`, `dry_run`, `draft`) | **implementato** — con `dry_run: true` nessuna release, solo artifact |
 | Secret di firma `APPLE_*` | **manuale** — vanno creati in Settings → Secrets; senza di essi la build resta non firmata (le note lo dichiarano) |
 | Tag `v1.0.0` | **manuale** — non esiste e non va creato da un agente: solo su decisione dell'utente |
 | Verifica locale degli artefatti e degli installer | **manuale** — `npm run build:mac`, apertura dell'app, prova su macchina pulita |
-| Revisione e pubblicazione della draft | **manuale** — `gh release edit v1.0.0 --draft=false` |
+| Revisione e pubblicazione della draft | **manuale, solo se `RELEASE_DRAFT=true` o `draft=true`** — `gh release edit v1.0.0 --draft=false` |
 | Firma Windows (Azure Trusted Signing / EV) | **futura**, non blocca la 1.0.0 |
 
 ---
@@ -136,6 +136,10 @@ on:
         description: "Solo build, nessuna release"
         type: boolean
         default: true
+      draft:
+        description: "Crea la release in bozza invece di pubblicarla"
+        type: boolean
+        default: false
 
 permissions:
   contents: write      # creare la release draft e caricare asset
@@ -229,14 +233,16 @@ jobs:
         # …-windows-x64-setup.exe, …-windows-x64.msi) perché ogni job della matrix rinomina in `dist/`
         # prima dell'upload: non serve uno script separato.
         run: ls -la artifacts
-      - name: Crea draft release
+      - name: Crea release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            --draft \
-            --title "Tombolone ${GITHUB_REF_NAME#v}" \
-            --notes-file .github/release-notes.md \
+          # `--draft` entra solo se richiesto (§2.5): l'array di argomenti evita `eval`.
+          args=(--title "Tombolone ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md)
+          if [[ "${{ steps.mode.outputs.draft }}" == "true" ]]; then
+            args=(--draft "${args[@]}")
+          fi
+          gh release create "$GITHUB_REF_NAME" "${args[@]}" \
             artifacts/**/*.dmg artifacts/**/*.exe artifacts/**/*.msi
 ```
 
@@ -253,6 +259,34 @@ jobs:
 - **`retention-days: 14`**: gli artifact sono temporanei, la release è permanente.
 - **`permissions: contents: write`** a livello di workflow, non di job, così `release` può
   scrivere; nessun altro permesso.
+
+### 2.5 Draft o pubblicata: default pubblicata
+
+Regola: **al push di un tag `v*.*.*` la release viene pubblicata subito**, senza editare il codice.
+Diventa draft solo per una scelta esplicita:
+
+| Meccanismo | Ambito | Valori |
+|---|---|---|
+| variabile di repository `RELEASE_DRAFT` (Settings → Actions → Variables) | tutte le release successive | `true` = draft; assente, vuota o altro = pubblicata |
+| input `draft` di `workflow_dispatch` | solo quel run | default `false`; **prevale** sulla variabile |
+
+Il calcolo sta in uno step dedicato (`id: mode`, env `INPUT_DRAFT` / `REPO_DRAFT`): scrive
+`draft=true|false` in `GITHUB_OUTPUT` e riassume tipo e motivo in `GITHUB_STEP_SUMMARY`. Lo step
+che crea la release costruisce un array di argomenti e aggiunge `--draft` solo se richiesto: nessuna
+espressione inline e nessun `eval`.
+
+```bash
+# tutte le release draft, finché la variabile esiste
+github_repo=Paliddo86/tombolone
+gh variable set RELEASE_DRAFT --body true --repo "$github_repo"
+gh variable delete RELEASE_DRAFT --repo "$github_repo"   # torna al default: pubblicata
+
+# una singola release draft, a mano (il tag deve già esistere su origin)
+gh workflow run release.yml -f tag=v1.0.0 -f dry_run=false -f draft=true --repo "$github_repo"
+```
+
+Conseguenza sul banner di aggiornamento dell'app: l'app confronta la propria versione con l'ultima
+release **non-draft**, quindi una bozza non è visibile agli utenti finché non viene pubblicata.
 
 ---
 
@@ -378,15 +412,19 @@ Se `spctl` dice `rejected`, la release non è pronta per il pubblico: si tiene i
    git push origin v1.0.0
    ```
 9. **CI**: attendere `gate` → `build` (2 macOS + 1 Windows) → `release`.
-10. **Revisione draft**: aprire la release draft su GitHub, controllare note, nomi file, dimensioni.
+10. **Revisione della release solo se è draft**: aprire la release (*Draft*) su GitHub, controllare
+    note, nomi file, dimensioni. Con `RELEASE_DRAFT` assente o `false` la release è già pubblicata:
+    in quel caso la revisione va fatta **prima** del push del tag.
 11. **Test degli artefatti su macchina pulita** (o almeno su un secondo profilo utente):
     installazione, primo avvio, persistenza dopo riavvio.
-12. **Pubblicazione**: `gh release edit v1.0.0 --draft=false` (o pulsante "Publish release").
+12. **Pubblicazione (solo se draft)**: `gh release edit v1.0.0 --draft=false` (o pulsante "Publish
+    release"). Con il default attuale questo passo non serve: la release è già pubblicata.
 13. **Post-release**: `git describe --tags` deve dare `v1.0.0`; il README può rimandare all'ultima
     release.
 
-Rollback *prima* della pubblicazione: `gh release delete v1.0.0 --yes` (rimuove la draft), poi
-correggere, cancellare il tag locale e remoto, rifare.
+Rollback: se la release è draft, `gh release delete v1.0.0 --yes` la rimuove; poi correggere,
+cancellare il tag locale e remoto, rifare. Se è già **pubblicata** vale §7.4 (patch, non storia
+riscritta).
 
 ---
 
@@ -435,6 +473,7 @@ nei link.
 | Cache Rust corrotta | `swatinem/rust-cache` con chiave per target; in caso di errori strani, cancellare la cache da Actions |
 | Universal binary raddoppia il peso | si usano due build separate per architettura |
 | Release draft pubblicata per errore | `gh release edit <tag> --draft=true` la riporta in draft |
+| Release pubblicata per errore (default) | `gh release edit <tag> --draft=true` la nasconde di nuovo; se era già visibile, gli utenti che hanno aggiornato restano aggiornati (accettabile per patch) |
 
 ---
 
@@ -446,12 +485,12 @@ nei link.
 | Controllo tag == versione | sì | CI |
 | Build .dmg / .exe / .msi | sì | CI (`build`) |
 | Firma/notarizzazione macOS | sì, se i secret esistono | CI |
-| Creazione draft release + upload artefatti | sì | CI (`release`) |
+| Creazione release + upload artefatti | sì | CI (`release`) |
 | Scrittura note di release | parziale (changelog automatico) | umano rivede |
 | Decisione "questo è 1.0.0" | no | utente |
 | Creazione e push del tag | no | utente (o su sua istruzione esplicita) |
 | Test dell'installer su macchina pulita | no | umano |
-| Pubblicazione della draft | no | umano |
+| Pubblicazione della release (solo se draft) | no | umano |
 | Firma Windows | futura | umano configura i secret |
 
 ---
@@ -503,7 +542,8 @@ Automatizzato (implementato nel workflow):
 - [x] `build` matrix: macOS x86_64, macOS aarch64, Windows nsis+msi (`fail-fast` attivo: se una
       piattaforma fallisce la release non sarebbe completa)
 - [x] `build` non crea release (nessun `tagName`; DMG creato con `hdiutil`, niente `bundle_dmg.sh`)
-- [x] `release` crea **una** draft con `gh release create --draft`, nomi artefatti canonici
+- [x] `release` crea **una** release con `gh release create`, nomi artefatti canonici, `--draft`
+      solo con `RELEASE_DRAFT=true` o input `draft=true` (default: pubblicata, riepilogo nel run)
 - [x] `permissions: contents: write` solo sul job `release`, `concurrency` per ref
 - [x] note di release generate da `docs/release-notes-template.md` con avviso firma condizionale
 - [x] secret `APPLE_*` documentati e opzionali (no-op se assenti)
@@ -515,10 +555,10 @@ Manuale (resta all'utente):
 - [ ] creare i secret `APPLE_*` se si vuole la firma/notarizzazione
 - [ ] lanciare la prova a secco reale con `workflow_dispatch` e controllare gli artifact
 - [ ] verificare gli installer (macOS e Windows) su macchina pulita
-- [ ] rivedere e pubblicare la draft (`gh release edit v1.0.0 --draft=false`)
+- [ ] rivedere la release — se draft, pubblicarla con `gh release edit v1.0.0 --draft=false`
 - [ ] app 1.0.0 verificata in locale dall'utente
 - [x] screenshot nel README (`docs/screenshots/control.png`, `docs/screenshots/projection.png`)
 - [ ] `CHANGELOG.md` e `LICENSE` presenti
 - [ ] bump a 1.0.0 committato e pushato
 - [ ] tag `v1.0.0` creato **solo su via dell'utente**
-- [ ] draft rivista, installer testato su macchina pulita, release pubblicata
+- [ ] release rivista, installer testato su macchina pulita, release pubblicata (automatico col default)

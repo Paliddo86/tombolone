@@ -3,9 +3,13 @@ name: release
 # Un solo workflow per tutto il ciclo di release:
 #   gate    -> test, lint, controllo versione/tag (una volta sola, non per piattaforma)
 #   build   -> matrix macOS (x64 + aarch64) e Windows (nsis + msi), SOLO artifact
-#   release -> una sola draft release con i 4 artefatti (solo su tag, o dispatch con tag)
+#   release -> una sola release con i 4 artefatti (solo su tag, o dispatch con tag)
 #
-# La release non viene creata dai job di build: così non si possono avere draft duplicate
+# La release e' PUBBLICATA di default. Diventa DRAFT solo se la variabile di repository
+# RELEASE_DRAFT vale "true" (Settings -> Actions -> Variables) o se si lancia il workflow a
+# mano con draft=true.
+#
+# La release non viene creata dai job di build: così non si possono avere release duplicate
 # (una per job della matrix) e l'upload avviene una volta sola, in modo deterministico.
 
 on:
@@ -18,10 +22,15 @@ on:
         required: false
         type: string
       dry_run:
-        description: "Solo build e artifact, nessuna release draft"
+        description: "Solo build e artifact, nessuna release"
         required: false
         type: boolean
         default: true
+      draft:
+        description: "Crea la release in bozza (draft) invece di pubblicarla. Sovrascrive la variabile di repository RELEASE_DRAFT per questo run."
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -229,11 +238,11 @@ jobs:
           path: dist/*
 
   # ---------------------------------------------------------------------------
-  # 3. Release: UNA sola draft, con tutti gli artifact. Gira solo se c'è un tag
+  # 3. Release: UNA sola release, con tutti gli artifact. Gira solo se c'è un tag
   #    e non è un dry_run.
   # ---------------------------------------------------------------------------
   release:
-    name: release draft
+    name: release
     needs: [gate, build]
     if: needs.gate.outputs.tag != '' && inputs.dry_run != true
     runs-on: ubuntu-latest
@@ -299,24 +308,85 @@ jobs:
             --output ".github/release-notes.generated.md"
           echo "path=.github/release-notes.generated.md" >> "$GITHUB_OUTPUT"
 
-      - name: Crea la release draft
+      # Il tipo di release si decide qui, non in espressioni inline: su dispatch vince l'input
+      # manuale, sul push del tag vince la variabile di repository (assente = pubblicata).
+      - name: Determina il tipo di release
+        id: mode
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_DRAFT: ${{ inputs.draft }}
+          REPO_DRAFT: ${{ vars.RELEASE_DRAFT }}
+          TAG: ${{ needs.gate.outputs.tag }}
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            if [[ "${INPUT_DRAFT}" == "true" ]]; then
+              draft=true
+              reason="input manuale: draft=true"
+            else
+              draft=false
+              reason="input manuale: draft=false"
+            fi
+          else
+            repo_draft="$(printf '%s' "${REPO_DRAFT}" | tr '[:upper:]' '[:lower:]')"
+            if [[ "${repo_draft}" == "true" ]]; then
+              draft=true
+              reason="variabile di repository RELEASE_DRAFT=true"
+            else
+              draft=false
+              reason="default: variabile RELEASE_DRAFT assente o diversa da true"
+            fi
+          fi
+          echo "draft=${draft}" >> "$GITHUB_OUTPUT"
+          if [[ "${draft}" == "true" ]]; then
+            tipo="Release DRAFT"
+            nota="Restano da fare la revisione e la pubblicazione manuale."
+          else
+            tipo="Release PUBBLICATA"
+            nota="Gli utenti riceveranno il banner di aggiornamento."
+          fi
+          echo "${tipo} per ${TAG} (versione ${VERSION}) — motivo: ${reason}"
+          {
+            echo "## ${tipo} — ${TAG}"
+            echo ""
+            echo "| Campo | Valore |"
+            echo "|---|---|"
+            echo "| Tag | \`${TAG}\` |"
+            echo "| Versione | \`${VERSION}\` |"
+            echo "| Tipo | ${tipo} |"
+            echo "| Motivo | ${reason} |"
+            echo ""
+            echo "${nota}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Crea la release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.gate.outputs.tag }}
           VERSION: ${{ needs.gate.outputs.version }}
           NOTES: ${{ steps.notes.outputs.path }}
+          DRAFT: ${{ steps.mode.outputs.draft }}
         run: |
           set -euo pipefail
           if gh release view "${TAG}" >/dev/null 2>&1; then
             echo "::error::Esiste già una release per ${TAG}: non ne creo una seconda."
             exit 1
           fi
-          gh release create "${TAG}" \
-            --draft \
-            --title "Tombolone ${VERSION}" \
-            --notes-file "${NOTES}" \
-            artifacts/Tombolone-"${VERSION}"-macos-x64.dmg \
-            artifacts/Tombolone-"${VERSION}"-macos-aarch64.dmg \
-            artifacts/Tombolone-"${VERSION}"-windows-x64-setup.exe \
-            artifacts/Tombolone-"${VERSION}"-windows-x64.msi
-          echo "Draft release ${TAG} creata: rivedila e pubblicala a mano."
+          args=(--title "Tombolone ${VERSION}" --notes-file "${NOTES}")
+          if [[ "${DRAFT}" == "true" ]]; then
+            args=(--draft "${args[@]}")
+          fi
+          args+=(
+            "artifacts/Tombolone-${VERSION}-macos-x64.dmg"
+            "artifacts/Tombolone-${VERSION}-macos-aarch64.dmg"
+            "artifacts/Tombolone-${VERSION}-windows-x64-setup.exe"
+            "artifacts/Tombolone-${VERSION}-windows-x64.msi"
+          )
+          echo "gh release create ${TAG} ${args[*]}"
+          gh release create "${TAG}" "${args[@]}"
+          if [[ "${DRAFT}" == "true" ]]; then
+            echo "Draft release ${TAG} creata: rivedila e pubblicala a mano."
+          else
+            echo "Release ${TAG} pubblicata: gli utenti riceveranno il banner di aggiornamento."
+          fi

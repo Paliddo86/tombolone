@@ -189,8 +189,8 @@ dove la lingua segue `bundle.windows.wix.language` in `tauri.conf.json`).
 
 Il ciclo di release è nel workflow unico [`.github/workflows/release.yml`](./.github/workflows/release.yml):
 `gate` (test, lint, controllo versione/tag) → `build` (macOS x64, macOS Apple Silicon, Windows x64,
-**solo artifact**) → `release` (**una sola** draft con i 4 artefatti). Le release draft non vengono
-create dai job di build, quindi non possono duplicarsi.
+**solo artifact**) → `release` (**una sola** release con i 4 artefatti, **pubblicata di default**).
+La release non viene creata dai job di build, quindi non possono duplicarsi.
 
 ### Preparare una versione
 
@@ -215,9 +215,22 @@ suffissi: i prefissi tipo `-rc.1` non passano il controllo versione). Il workflo
 - blocca la release se il tag non è raggiungibile da `main`;
 - pubblica gli artefatti con nomi stabili: `Tombolone-<versione>-macos-x64.dmg`,
   `…-macos-aarch64.dmg`, `…-windows-x64-setup.exe`, `…-windows-x64.msi`;
-- crea **una** release draft con note generate da `docs/release-notes-template.md` +
-  `scripts/release-notes.mjs` (commit raggruppati per `feat:`/`fix:`/`docs:`/…, avviso automatico se
-  la build non è firmata).
+- crea **una** release (pubblicata, salvo draft richiesta) con note generate da
+  `docs/release-notes-template.md` + `scripts/release-notes.mjs` (commit raggruppati per
+  `feat:`/`fix:`/`docs:`/…, avviso automatico se la build non è firmata).
+
+### Release pubblicata o draft
+
+Di default il push del tag **pubblica subito** la release: nessuna modifica al codice, gli utenti
+ricevono il banner di aggiornamento. Per una bozza si interviene fuori dal codice:
+
+| Come | Ambito |
+|---|---|
+| `gh variable set RELEASE_DRAFT --body true` (o Settings → Actions → Variables) | tutte le release successive, finché non la si toglie con `gh variable delete RELEASE_DRAFT` |
+| *Actions → release → Run workflow* con `tag: v1.0.0`, `dry_run: false`, `draft: true` | solo quel run: l'input manuale **vince** sulla variabile |
+
+Il valore effettivo e il motivo (input, variabile o default) sono riassunti nel riepilogo del run
+(`GITHUB_STEP_SUMMARY`) e nel log dello step `Determina il tipo di release`.
 
 ### Prova a secco (senza tag)
 
@@ -231,10 +244,11 @@ verificare il controllo versione. Con `dry_run` il job `release` non gira: resta
   (es. `v1.0.1`), dopo aver verificato l'app buildata in locale.
 - **Secret di firma** (`APPLE_*`, e in futuro il code signing Windows): senza secret la release è
   non firmata e le note lo dichiarano.
-- **Revisione e pubblicazione della draft:** la CI crea solo la draft; titolo, note e allegati vanno
-  controllati e la release si pubblica con `gh release edit v1.0.0 --draft=false` (o dal pulsante
-  GitHub). Finché resta **draft**, GitHub non la mostra come *Latest*: la dicitura *Latest* viene
-  assegnata al momento della pubblicazione (ed è la release non-draft più recente).
+- **Revisione della release solo se draft:** con `RELEASE_DRAFT` assente o `false` la CI pubblica
+  subito. Se la release è draft, titolo, note e allegati vanno controllati e si pubblica con
+  `gh release edit v1.0.0 --draft=false` (o dal pulsante GitHub). Finché resta **draft**, GitHub non
+  la mostra come *Latest*: la dicitura *Latest* viene assegnata al momento della pubblicazione (ed è
+  la release non-draft più recente).
 - **Test degli installer su macchina pulita** (macOS e Windows) prima di pubblicare.
 
 ## Uso rapido
