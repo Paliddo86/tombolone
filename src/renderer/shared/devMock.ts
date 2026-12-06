@@ -69,6 +69,17 @@ export function installDevMock(): boolean {
           return MOCK_PROJECTION_STATUS;
         case "cmd_close_projection":
           return { ...MOCK_PROJECTION_STATUS, open: false };
+        // Screenshot del README: nessun banner di aggiornamento (e nessun errore in console).
+        case "cmd_check_update":
+          return {
+            current: "0.0.0",
+            latest: "0.0.0",
+            available: false,
+            notes: "",
+            release_url: "",
+            download_url: null,
+            download_label: null,
+          };
         default:
           return null;
       }

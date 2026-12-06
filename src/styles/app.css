@@ -348,6 +348,19 @@ button.cell:focus-visible {
   padding: clamp(8px, 1.4vmin, 36px);
 }
 
+/* ---------- Header del controllo ---------- */
+
+/* Versione accanto al titolo: inline, quindi resta sulla baseline dell'<h1> e non entra nella
+   spaziatura flex dell'header (contatore e pulsante Impostazioni non si spostano). */
+.app-version {
+  margin-left: 0.35em;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: normal;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 /* ---------- Bottoni e campi ---------- */
 
 .btn {

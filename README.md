@@ -3,13 +3,28 @@
 Tabellone di tombola **desktop e offline** (numeri 1–90) con doppia finestra: **controllo** per
 estrarre i numeri e **proiezione** a schermo pieno su secondo monitor o proiettore.
 
-![versione](https://img.shields.io/badge/versione-1.0.1-C2410C)
+![versione](https://img.shields.io/badge/versione-1.0.3-C2410C)
 ![piattaforme](https://img.shields.io/badge/piattaforme-macOS%20%7C%20Windows-18241F)
 ![licenza](https://img.shields.io/badge/licenza-PolyForm%20Noncommercial%201.0.0-C2410C)
 ![rete](https://img.shields.io/badge/rete-solo%20controllo%20aggiornamenti-E8B33A)
 
-> Stato: **v1.0.1**. Funziona su macOS (Intel e Apple Silicon) e Windows; l'app non è firmata né
+> Stato: **v1.0.3**. Funziona su macOS (Intel e Apple Silicon) e Windows; l'app non è firmata né
 > notarizzata.
+
+## Anteprima
+
+**Schermata di controllo** — tabellone 10×9 con i numeri estratti evidenziati, storico *ultimi 6*
+completo (l'ultimo estratto, 72, ha l'anello) e i comandi principali.
+
+![Schermata di controllo](docs/screenshots/control.png)
+
+**Finestra di proiezione** — sfondo nero, titolo centrato, logo in alto a destra e tabellone bianco
+con l'ultimo estratto evidenziato; nessuno scroll, sola lettura.
+
+![Finestra di proiezione](docs/screenshots/projection.png)
+
+Le immagini sono generate dall'app in sviluppo con stato dimostrativo (`?mock=1`): nessun dato
+reale e nessuna modifica al comportamento in produzione.
 
 ## A cosa serve
 
@@ -329,21 +344,6 @@ form impostazioni.
 - **Windows non testato manualmente** su hardware reale: build e installer sono validati dalla CI.
 - Secondo monitor reale e scaling DPI 125/150% non testati in sviluppo.
 - Nessun test end-to-end del webview: la UI è verificata a mano.
-
-## Screenshot
-
-**Schermata di controllo** — tabellone 10×9 con i numeri estratti evidenziati, storico *ultimi 6*
-completo (l'ultimo estratto, 72, ha l'anello) e i comandi principali.
-
-![Schermata di controllo](docs/screenshots/control.png)
-
-**Finestra di proiezione** — sfondo nero, titolo centrato, logo in alto a destra e tabellone bianco
-con l'ultimo estratto evidenziato; nessuno scroll, sola lettura.
-
-![Finestra di proiezione](docs/screenshots/projection.png)
-
-Le immagini sono generate dall'app in sviluppo con stato dimostrativo (`?mock=1`): nessun dato
-reale e nessuna modifica al comportamento in produzione.
 
 ## Crediti
 

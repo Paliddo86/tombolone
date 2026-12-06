@@ -226,7 +226,8 @@ export function ControlScreen() {
       <div className="flex h-full flex-col" inert={overlayOpen}>
       <header className="flex shrink-0 items-center gap-4 border-b border-[var(--panel-border)] px-6 py-2">
         <h1 className="mr-auto text-2xl leading-tight font-extrabold tracking-tight">
-          Tombolone
+          Tombolone{" "}
+          <span className="app-version">v{appVersion}</span>
         </h1>
         <p className="text-sm font-semibold text-[var(--text-muted)]" aria-live="polite">
           {state.drawn.length} / {state.total} estratti
