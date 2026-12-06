@@ -40,8 +40,8 @@ export interface UpdateInfo {
 /**
  * Oltre questo tempo l'IPC è considerato appeso (main thread bloccato, finestra non creata).
  *
- * Deve restare maggiore del timeout del backend (10 s di attesa del main thread): altrimenti
- * l'UI dichiara fallito un comando che il backend sta ancora completando.
+ * La creazione della proiezione gira su un thread del pool blockante: costruire una webview può
+ * richiedere qualche secondo, quindi il margine resta largo.
  */
 export const COMMAND_TIMEOUT_MS = 15_000;
 

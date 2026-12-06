@@ -1,7 +1,5 @@
 //! Ciclo di vita della finestra "projection": creazione, copertura del monitor, chiusura.
 
-use std::sync::{mpsc, OnceLock};
-use std::thread::ThreadId;
 use std::time::Duration;
 
 use serde::Serialize;
@@ -26,11 +24,6 @@ pub const WINDOWED_MIN_HEIGHT: f64 = 600.0;
 /// Tolleranza (px fisici) tra rect richiesto e rect reale: a DPI non interi (125/150%) `outer_*`
 /// può riportare 1–2 px di differenza dopo la conversione logica→fisica.
 const PROJECTION_RECT_TOLERANCE: i64 = 2;
-/// Attesa massima del chiamante mentre il main thread crea la finestra di proiezione.
-const MAIN_THREAD_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// Thread principale dell'app, registrato da `remember_main_thread` all'avvio.
-static MAIN_THREAD_ID: OnceLock<ThreadId> = OnceLock::new();
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ProjectionStatus {
@@ -98,63 +91,17 @@ pub struct WindowedGeometry {
 
 /// Apre la proiezione nella modalità richiesta. Idempotente: se la finestra esiste la riporta in
 /// primo piano (il cambio di modalità passa da `reopen_projection`).
+///
+/// VINCOLO: la creazione di una webview NON deve mai avvenire sul thread UI. I comandi Tauri
+/// sincroni girano sul main thread e su Windows `WebviewWindowBuilder::build()` chiamato lì dentro
+/// l'handler IPC di WebView2 non completa (serve il message pump): deadlock, il comando non
+/// ritorna e il frontend scatta il proprio timeout (bug visto in 1.0.1). Chi chiama questa
+/// funzione deve essere su un thread non-main (thread dedicato o pool `spawn_blocking`).
 pub fn open_projection(
     app: &AppHandle,
     mode: ProjectionMode,
 ) -> Result<ProjectionStatus, CommandError> {
-    open_projection_on_main_thread(app, mode, true)
-}
-
-/// Apre la proiezione sul thread principale.
-///
-/// `reopen_projection` gira su un thread dedicato (un comando IPC non può bloccare l'event loop
-/// in attesa della chiusura) e da lì la creazione di una webview non è affidabile: va rimandata
-/// al main thread. Se il chiamante è già il main thread (comandi IPC sincroni) il lavoro prosegue
-/// inline, senza rimandarlo all'event loop.
-fn open_projection_on_main_thread(
-    app: &AppHandle,
-    mode: ProjectionMode,
-    take_focus: bool,
-) -> Result<ProjectionStatus, CommandError> {
-    let handle = app.clone();
-    // Il risultato interno (`Result<ProjectionStatus, _>`) è già il tipo di ritorno: `?` estrae
-    // solo l'errore del passaggio al main thread (timeout).
-    run_on_main_thread(app, move || {
-        open_projection_with_focus(&handle, mode, take_focus)
-    })?
-}
-
-/// Registra il thread chiamante come main thread dell'app (da chiamare in `lib::run`).
-pub fn remember_main_thread() {
-    let _ = MAIN_THREAD_ID.set(std::thread::current().id());
-}
-
-/// Esegue `f` sul thread principale e ne attende il risultato, con timeout esplicito.
-///
-/// Se il chiamante è già il main thread `f` viene eseguita inline: rimandarla all'event loop
-/// bloccherebbe il chiamante in un deadlock fino al timeout (i comandi IPC sincroni girano lì).
-/// Stessa scelta quando il main thread non è ancora registrato: senza un id di riferimento non si
-/// può né riconoscere il chiamante né garantirsi che l'event loop sia in grado di servire il
-/// lavoro, quindi eseguire inline è il fallback sicuro.
-fn run_on_main_thread<T: Send + 'static>(
-    app: &AppHandle,
-    f: impl FnOnce() -> T + Send + 'static,
-) -> Result<T, CommandError> {
-    match MAIN_THREAD_ID.get() {
-        Some(main_thread) if *main_thread == std::thread::current().id() => return Ok(f()),
-        Some(_) => {}
-        None => return Ok(f()),
-    }
-
-    let (sender, receiver) = mpsc::channel();
-    app.run_on_main_thread(move || {
-        let _ = sender.send(f());
-    })?;
-    receiver
-        .recv_timeout(MAIN_THREAD_TIMEOUT)
-        .map_err(|_| CommandError::Window {
-            message: "la finestra di proiezione non ha risposto entro 10 secondi".to_string(),
-        })
+    open_projection_with_focus(app, mode, true)
 }
 
 /// `take_focus = false` serve alla riapertura dopo un cambio impostazioni: l'utente sta lavorando
@@ -164,6 +111,11 @@ fn open_projection_with_focus(
     mode: ProjectionMode,
     take_focus: bool,
 ) -> Result<ProjectionStatus, CommandError> {
+    println!(
+        "[projection] apertura richiesta (mode: {mode:?}) sul thread {:?}",
+        std::thread::current().name().unwrap_or("unnamed")
+    );
+
     if let Some(window) = app.get_webview_window(PROJECTION_LABEL) {
         // Finestra rimasta nascosta (build `visible(false)` mai mostrato o chiusura interrotta):
         // il vecchio ramo faceva solo show/set_focus e dichiarava `open: true`, quindi il click
@@ -399,7 +351,9 @@ pub fn reopen_projection(
     // Riapertura da cambio impostazioni: il focus resta nel controllo. `show()` porta comunque
     // la finestra in primo piano su macOS, quindi si riattiva esplicitamente la finestra di
     // controllo (l'utente sta lavorando nel drawer).
-    let status = open_projection_on_main_thread(app, mode, false)?;
+    //
+    // Thread non-main garantito da chi chiama (`std::thread::spawn` in `cmd_set_settings`).
+    let status = open_projection_with_focus(app, mode, false)?;
     if let Some(control) = app.get_webview_window(crate::commands::CONTROL_WINDOW_LABEL) {
         let _ = control.set_focus();
     }
@@ -490,6 +444,11 @@ fn build_projection_window(
     const ATTEMPTS: usize = 4;
     let mut last_error: Option<tauri::Error> = None;
 
+    println!(
+        "[projection] creazione finestra su thread {:?}",
+        std::thread::current().name().unwrap_or("unnamed")
+    );
+
     for attempt in 0..ATTEMPTS {
         let builder = WebviewWindowBuilder::new(
             app,
@@ -497,7 +456,10 @@ fn build_projection_window(
             WebviewUrl::App(PROJECTION_ENTRY.into()),
         );
         match configure(builder).build() {
-            Ok(window) => return Ok(window),
+            Ok(window) => {
+                println!("[projection] finestra creata");
+                return Ok(window);
+            }
             Err(error) => {
                 last_error = Some(error);
                 if attempt + 1 < ATTEMPTS {

@@ -244,14 +244,27 @@ pub fn cmd_get_projection_status(
 }
 
 #[tauri::command]
-pub fn cmd_open_projection(
+pub async fn cmd_open_projection(
     app: AppHandle,
     window: WebviewWindow,
     settings: State<'_, SettingsStore>,
 ) -> Result<ProjectionStatus, CommandError> {
     require_control_window(&window)?;
 
-    let status = windows::open_projection(&app, settings.get()?.projection_mode)?;
+    // Letto prima dell'`await`: `State` non deve attraversare il punto di sospensione.
+    let mode = settings.get()?.projection_mode;
+
+    // La creazione di una webview non può girare sul main thread (su Windows
+    // `WebviewWindowBuilder::build()` lì va in deadlock): un comando async verrebbe eseguito su un
+    // worker del runtime, che non deve essere bloccato dall'attesa del message pump. Da qui il
+    // lavoro passa a un thread del pool blockante.
+    let handle = app.clone();
+    let status = tauri::async_runtime::spawn_blocking(move || windows::open_projection(&handle, mode))
+        .await
+        .map_err(|error| CommandError::Window {
+            message: format!("creazione della proiezione interrotta: {error}"),
+        })??;
+
     emit_projection_status(&app, &status);
     Ok(status)
 }
